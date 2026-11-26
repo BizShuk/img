@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/cshum/vipsgen/v2/vips"
 )
 
 // writeTemp 把位元組寫成暫存檔並回傳路徑。
@@ -232,5 +234,78 @@ func TestInspectFlagsMismatchOnUndecodableFormats(t *testing.T) {
 	}
 	if !info.Mismatch || info.Format != FORMAT_HEIC {
 		t.Errorf("got format=%q mismatch=%v, want heic/true", info.Format, info.Mismatch)
+	}
+}
+
+func TestInspectAndConvertUltraHDRJPEG(t *testing.T) {
+	if !vips.HasOperation("uhdrload_buffer") || !vips.HasOperation("uhdrsave_buffer") {
+		t.Skip("libvips without uhdr support")
+	}
+	ensureVips()
+
+	const w, h = 32, 24
+	rgb := make([]byte, w*h*3)
+	for i := range rgb {
+		rgb[i] = 180
+	}
+	base, err := vips.NewImageFromMemory(rgb, w, h, 3)
+	if err != nil {
+		t.Fatalf("NewImageFromMemory base: %v", err)
+	}
+	defer base.Close()
+
+	gm := make([]byte, w*h*3)
+	for i := range gm {
+		gm[i] = 128
+	}
+	gainmap, err := vips.NewImageFromMemory(gm, w, h, 3)
+	if err != nil {
+		t.Fatalf("NewImageFromMemory gainmap: %v", err)
+	}
+	defer gainmap.Close()
+
+	base.SetGainmap(gainmap)
+	for _, kv := range []struct {
+		name string
+		vals []float64
+	}{
+		{"gainmap-max-content-boost", []float64{2.0, 2.0, 2.0}},
+		{"gainmap-min-content-boost", []float64{1.0, 1.0, 1.0}},
+		{"gainmap-gamma", []float64{1.0, 1.0, 1.0}},
+		{"gainmap-offset-sdr", []float64{0.015625, 0.015625, 0.015625}},
+		{"gainmap-offset-hdr", []float64{0.015625, 0.015625, 0.015625}},
+	} {
+		if err := base.SetArrayDouble(kv.name, kv.vals); err != nil {
+			t.Fatalf("SetArrayDouble %s: %v", kv.name, err)
+		}
+	}
+	base.SetDouble("gainmap-hdr-capacity-min", 1.0)
+	base.SetDouble("gainmap-hdr-capacity-max", 2.0)
+	base.SetInt("gainmap-use-base-cg", 1)
+
+	uhdrBytes, err := base.UhdrsaveBuffer(vips.DefaultUhdrsaveBufferOptions())
+	if err != nil {
+		t.Fatalf("UhdrsaveBuffer: %v", err)
+	}
+
+	src := writeTemp(t, "uhdr.jpeg", uhdrBytes)
+	info, err := Inspect(src)
+	if err != nil {
+		t.Fatalf("Inspect ultra hdr jpeg: %v", err)
+	}
+	if !info.Decodable || info.Format != FORMAT_JPEG || info.Width != w || info.Height != h {
+		t.Fatalf("unexpected info: %+v", info)
+	}
+
+	dest := filepath.Join(t.TempDir(), "out.webp")
+	res, err := ConvertFile(src, dest, ConvertRequest{
+		Target: FORMAT_WEBP,
+		Encode: EncodeOptions{Quality: 80, Method: 4},
+	})
+	if err != nil {
+		t.Fatalf("ConvertFile ultra hdr jpeg: %v", err)
+	}
+	if res.Format != FORMAT_WEBP || res.SourceFormat != FORMAT_JPEG || res.Width != w || res.Height != h {
+		t.Fatalf("unexpected convert result: %+v", res)
 	}
 }

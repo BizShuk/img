@@ -50,6 +50,11 @@ func vipsInspectBuffer(path string, data []byte, fileBytes int64) (Info, error) 
 		frames = 1
 	}
 
+	var progressive bool
+	if f == FORMAT_JPEG {
+		progressive = parseJPEGHeader(data).Progressive
+	}
+
 	info := Info{
 		Path:        path,
 		Format:      f,
@@ -65,6 +70,7 @@ func vipsInspectBuffer(path string, data []byte, fileBytes int64) (Info, error) 
 		HasAlpha:    img.HasAlpha(),
 		Orientation: img.Orientation(),
 		Frames:      frames,
+		Progressive: progressive,
 		Bytes:       fileBytes,
 	}
 	info.Mismatch = info.ExtFormat != "" && info.ExtFormat != f
@@ -73,7 +79,7 @@ func vipsInspectBuffer(path string, data []byte, fileBytes int64) (Info, error) 
 
 func formatFromVipsImage(img *vips.Image, data []byte) Format {
 	switch img.Format() {
-	case vips.ImageTypeJpeg:
+	case vips.ImageTypeJpeg, vips.ImageTypeUhdr:
 		return FORMAT_JPEG
 	case vips.ImageTypePng:
 		return FORMAT_PNG
