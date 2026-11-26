@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 // 否則前一個測試設過的值會滲進來。
 func run(t *testing.T, sub *cobra.Command, args ...string) (string, error) {
 	t.Helper()
-	for _, c := range []*cobra.Command{AnalyzeCmd, ConvertCmd} {
+	for _, c := range []*cobra.Command{AnalyzeCmd, ConvertCmd, RunCmd} {
 		c.Flags().VisitAll(func(f *pflag.Flag) {
 			_ = f.Value.Set(f.DefValue)
 			f.Changed = false
@@ -213,12 +213,12 @@ func TestAnalyzeNamesUndecodableFormats(t *testing.T) {
 	}
 }
 
-// convert 的 -f 只收能寫出來的格式；讀得進來的 gif / tiff 也不行。
+// convert 的 -f 只收能寫出來的格式；gif 只能當來源。
 func TestConvertRejectsNonEncodableTargets(t *testing.T) {
 	dir := t.TempDir()
 	src := seedPNG(t, dir, "a.png", 16, 16)
 
-	for _, target := range []string{"gif", "tiff", "heic"} {
+	for _, target := range []string{"gif", "bmp"} {
 		t.Run(target, func(t *testing.T) {
 			if _, err := run(t, ConvertCmd, src, "-f", target); err == nil {
 				t.Errorf("-f %s should be rejected", target)

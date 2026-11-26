@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/bizshuk/img/config"
 	"github.com/bizshuk/img/svc"
@@ -13,42 +14,34 @@ import (
 )
 
 var (
-	convertFormat     string
-	convertOutput     string
-	convertWidth      int
-	convertHeight     int
-	convertScale      float64
-	convertMode       string
-	convertUpscale    bool
-	convertQuality    int
-	convertMethod     int
-	convertLossless   bool
-	convertNoRotate   bool
-	convertStripExif  bool
-	convertFirstFrame bool
-	convertOverwrite  bool
-	convertJSON       bool
+	convertFormat         string
+	convertOutput         string
+	convertWidth          int
+	convertHeight         int
+	convertScale          float64
+	convertMode           string
+	convertUpscale        bool
+	convertQuality        int
+	convertMethod         int
+	convertLossless       bool
+	convertNoRotate       bool
+	convertStripExif      bool
+	convertFirstFrame     bool
+	convertOverwrite      bool
+	convertDeleteOriginal bool
+	convertJSON           bool
 )
 
-// ConvertCmd 在 jpg / png / webp 之間轉換並調整尺寸。
+// ConvertCmd 在支援的格式之間轉換影像並調整尺寸。
 var ConvertCmd = &cobra.Command{
 	Use:   "convert <path>... -f <format>",
-	Short: "Convert images between webp, jpg and png, optionally resizing",
-	Long: `在 jpg / png / webp 之間轉換影像，並可同時調整尺寸。
+	Short: "Convert images between webp, jpg, png, heic, avif and tiff, optionally resizing",
+	Long: `在 webp / jpg / png / heic / avif / tiff 之間轉換影像，並可同時調整尺寸。
+來源支援 jpg / png / webp / gif / tiff / heic / avif。
 
 輸入接受多個檔案路徑，也接受目錄（只掃該層，不遞迴）。
 -o 指向目錄時逐檔輸出並沿用原檔名；指向檔名時只允許單一輸入；
-未給時輸出到原檔旁邊。預設不覆寫既有檔案。
-
-尺寸：只給 --width 或 --height 時依原比例算出另一邊；兩邊都給時由
---mode 決定 fit（縮入框內）、cover（填滿並置中裁切）或 exact（拉伸變形）。
---scale 按倍率縮放，不能與 --width/--height 併用。預設不放大。
-
-來源的 EXIF（拍攝時間、相機、鏡頭、GPS）預設會帶進輸出檔，orientation
-與尺寸欄位會同步更新。要發佈到網路上時用 --strip-exif 清掉。
-
-動畫來源（gif、webp）轉成 webp 時預設保留整段動畫；轉成 jpg / png 則
-只能取第一格。--first-frame 可強制壓成靜態圖。`,
+未給時輸出到原檔旁邊。預設不覆寫既有檔案且保留原檔。`,
 	Args: cobra.MinimumNArgs(1),
 	RunE: func(c *cobra.Command, args []string) error {
 		req, err := buildConvertRequest(c)
@@ -57,6 +50,39 @@ var ConvertCmd = &cobra.Command{
 		}
 
 		results, errs := svc.Convert(args, req)
+
+		audit := svc.NewAuditLogger(config.LogsDir(), viper.GetInt(config.KEY_LOG_RETENTION_DAYS))
+		for i := range results {
+			action := "retained"
+			retained := true
+			if convertDeleteOriginal && results[i].Source != results[i].Dest {
+				if rerr := os.Remove(results[i].Source); rerr != nil {
+					errs = append(errs, fmt.Errorf("%s: remove original: %w", results[i].Source, rerr))
+				} else {
+					action = "deleted"
+					retained = false
+				}
+			} else if results[i].Source == results[i].Dest {
+				action = "replaced"
+				retained = false
+			}
+			_ = audit.Log(svc.AuditEntry{
+				Rule:             "cli",
+				SourcePath:       results[i].Source,
+				DestPath:         results[i].Dest,
+				SourceFormat:     string(results[i].SourceFormat),
+				DestFormat:       string(results[i].Format),
+				SourceBytes:      results[i].SourceBytes,
+				DestBytes:        results[i].Bytes,
+				SourceWidth:      results[i].SourceWidth,
+				SourceHeight:     results[i].SourceHeight,
+				DestWidth:        results[i].Width,
+				DestHeight:       results[i].Height,
+				OriginalRetained: retained,
+				OriginalAction:   action,
+				Status:           "converted",
+			})
+		}
 
 		if convertJSON {
 			if err := writeResultJSON(c.OutOrStdout(), results); err != nil {
@@ -76,20 +102,21 @@ var ConvertCmd = &cobra.Command{
 
 func init() {
 	f := ConvertCmd.Flags()
-	f.StringVarP(&convertFormat, "format", "f", "", "target format: webp, jpg or png (required)")
+	f.StringVarP(&convertFormat, "format", "f", "", "target format: webp, jpg, png, heic, avif or tiff (required)")
 	f.StringVarP(&convertOutput, "output", "o", "", "output file or directory (default: alongside the source)")
 	f.IntVarP(&convertWidth, "width", "w", 0, "target width in pixels")
 	f.IntVarP(&convertHeight, "height", "H", 0, "target height in pixels")
 	f.Float64Var(&convertScale, "scale", 0, "scale factor, e.g. 0.5 (cannot be combined with --width/--height)")
 	f.StringVar(&convertMode, "mode", "", "how to fit both dimensions: fit, cover or exact (default from settings)")
 	f.BoolVar(&convertUpscale, "upscale", false, "allow enlarging images smaller than the target")
-	f.IntVarP(&convertQuality, "quality", "q", 0, "encode quality 1-100 for jpg and lossy webp (default from settings)")
-	f.IntVar(&convertMethod, "method", 0, "webp compression effort 0-6, higher is slower and smaller (default from settings)")
-	f.BoolVar(&convertLossless, "lossless", false, "encode webp losslessly, ignoring --quality")
+	f.IntVarP(&convertQuality, "quality", "q", 0, "encode quality 1-100 for lossy formats (default from settings)")
+	f.IntVar(&convertMethod, "method", 0, "compression effort (0-6 webp, 0-9 heic/avif; default from settings)")
+	f.BoolVar(&convertLossless, "lossless", false, "encode losslessly (webp, heic, avif, tiff), ignoring --quality")
 	f.BoolVar(&convertNoRotate, "no-auto-rotate", false, "keep the stored pixel orientation instead of applying EXIF rotation")
 	f.BoolVar(&convertStripExif, "strip-exif", false, "drop capture time, camera and GPS metadata instead of carrying it over")
 	f.BoolVar(&convertFirstFrame, "first-frame", false, "flatten an animated source to its first frame")
 	f.BoolVar(&convertOverwrite, "overwrite", false, "replace existing output files")
+	f.BoolVar(&convertDeleteOriginal, "delete-original", false, "delete source file after successful conversion")
 	f.BoolVar(&convertJSON, "json", false, "emit a JSON array instead of a table")
 
 	if err := ConvertCmd.MarkFlagRequired("format"); err != nil {
@@ -97,15 +124,13 @@ func init() {
 	}
 }
 
-// buildConvertRequest 把旗標與設定檔合併成一份請求。旗標沒被明確設定時
-// 才回頭取 viper 的值，避免旗標的零值蓋掉使用者設定。
 func buildConvertRequest(c *cobra.Command) (svc.ConvertRequest, error) {
 	target, err := svc.ParseTargetFormat(convertFormat)
 	if err != nil {
 		return svc.ConvertRequest{}, err
 	}
-	if convertLossless && target != svc.FORMAT_WEBP {
-		return svc.ConvertRequest{}, fmt.Errorf("--lossless only applies to webp, not %s", target)
+	if convertLossless && target != svc.FORMAT_WEBP && target != svc.FORMAT_HEIC && target != svc.FORMAT_AVIF && target != svc.FORMAT_TIFF {
+		return svc.ConvertRequest{}, fmt.Errorf("--lossless does not apply to %s", target)
 	}
 
 	modeName := convertMode
@@ -176,7 +201,6 @@ func writeResultTable(w io.Writer, results []svc.Result) {
 	}
 }
 
-// sizeDelta 以百分比表示檔案大小的增減。
 func sizeDelta(before, after int64) string {
 	if before <= 0 {
 		return "n/a"

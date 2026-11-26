@@ -1,5 +1,4 @@
-// Package config 是 img 設定的單一初始化入口。設定值全部走 viper，
-// 不另立全域設定結構 —— 這個 CLI 的設定只有四個純量鍵。
+// Package config 是 img 設定的單一初始化入口。設定值全部走 viper。
 package config
 
 import (
@@ -23,12 +22,16 @@ func init() {
 
 // 設定鍵一律用扁平的 snake_case 命名；viper 查環境變數時會轉大寫，
 // 因此同名 SCREAMING_SNAKE 環境變數（如 QUALITY）仍可覆寫。
-// viper 的巢狀鍵（含「.」）無法對應到合法的 shell 變數名。
 const (
-	KEY_QUALITY     = "quality"
-	KEY_WEBP_METHOD = "webp_method"
-	KEY_RESIZE_MODE = "resize_mode"
-	KEY_LOG_LEVEL   = "log_level"
+	KEY_QUALITY            = "quality"
+	KEY_WEBP_METHOD        = "webp_method"
+	KEY_RESIZE_MODE        = "resize_mode"
+	KEY_LOG_LEVEL          = "log_level"
+	KEY_LOG_FORMAT         = "log_format"
+	KEY_LOG_RETENTION_DAYS = "log_retention_days"
+	KEY_RULES              = "rules"
+
+	DEFAULT_LOG_RETENTION_DAYS = 30
 )
 
 // Default 載入設定並套用日誌等級。首次執行時 gosdk 會在
@@ -42,11 +45,33 @@ func Default() {
 	viper.SetDefault(KEY_QUALITY, 82)
 	viper.SetDefault(KEY_WEBP_METHOD, 4)
 	viper.SetDefault(KEY_RESIZE_MODE, "fit")
-	viper.SetDefault(KEY_LOG_LEVEL, "warn")
+	viper.SetDefault(KEY_LOG_LEVEL, "info")
+	viper.SetDefault(KEY_LOG_FORMAT, "text")
+	viper.SetDefault(KEY_LOG_RETENTION_DAYS, DEFAULT_LOG_RETENTION_DAYS)
 
-	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
+	InitLogger()
+}
+
+// InitLogger 依目前 viper 的 LOG_LEVEL 與 LOG_FORMAT 初始化 slog。
+func InitLogger() {
+	opts := &slog.HandlerOptions{
 		Level: logLevel(viper.GetString(KEY_LOG_LEVEL)),
-	})))
+	}
+	var handler slog.Handler
+	if strings.EqualFold(strings.TrimSpace(viper.GetString(KEY_LOG_FORMAT)), "json") {
+		handler = slog.NewJSONHandler(os.Stderr, opts)
+	} else {
+		handler = slog.NewTextHandler(os.Stderr, opts)
+	}
+	slog.SetDefault(slog.New(handler))
+}
+
+// LogsDir 回傳應用程式的 logs 目錄（預設 ~/.config/img/logs）。
+func LogsDir() string {
+	if sdkconfig.GetAppConfigDir() == "" {
+		return ""
+	}
+	return sdkconfig.GetAppLogsDir()
 }
 
 // logLevel 把設定字串轉成 slog 等級，無法辨識時退回 warn。

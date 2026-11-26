@@ -19,9 +19,9 @@ var AnalyzeCmd = &cobra.Command{
 	Long: `讀取檔頭並回報影像屬性：格式、寬高、總像素數、長寬比、color model、
 位元深度、透明通道、EXIF orientation、動畫張數與檔案大小。
 
-格式以 magic bytes 判定；副檔名與實際內容不符時會標示 mismatch。
-heic 與 avif 讀不開，但仍會回報格式名與檔案大小，並把 decodable 標成 false。
---json 供腳本與 AI 消費。`,
+格式以 magic bytes / 容器標頭判定；副檔名與實際內容不符時會標示 mismatch。
+支援 jpg / png / webp / gif / tiff / heic / avif；僅含 ftyp 標頭而無像素的 stub
+會標示 decodable=false。--json 供腳本與 AI 消費。`,
 	Args: cobra.MinimumNArgs(1),
 	RunE: func(c *cobra.Command, args []string) error {
 		infos, errs := svc.InspectAll(args)

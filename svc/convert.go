@@ -1,7 +1,6 @@
 package svc
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"image"
@@ -18,15 +17,12 @@ type ConvertRequest struct {
 	Resize     ResizeSpec
 	Encode     EncodeOptions
 	AutoRotate bool
-	// PreserveExif 把來源的 EXIF 區塊（拍攝時間、相機、鏡頭、GPS）
-	// 帶進輸出檔。關掉即等同於清除中繼資料。
+	// PreserveExif 把來源的 EXIF 區塊帶進輸出檔，關掉即等同於清除中繼資料。
 	PreserveExif bool
-	// FirstFrame 強制只轉第一格。動畫來源轉成 webp 時預設保留整段動畫，
-	// 此旗標把它壓成靜態圖。
+	// FirstFrame 強制只轉第一格。
 	FirstFrame bool
 	Overwrite  bool
-	// Output 是使用者給的 -o。空字串表示輸出到原檔旁邊；
-	// 指向目錄時逐檔輸出，指向檔名時只允許單一輸入。
+	// Output 是使用者給的 -o。空字串表示輸出到原檔旁邊。
 	Output string
 }
 
@@ -43,10 +39,11 @@ type Result struct {
 	ExifReduced  bool   `json:"exif_reduced"`
 	Frames       int    `json:"frames"`
 	SourceFrames int    `json:"source_frames"`
+	SourceFormat Format `json:"source_format,omitempty"`
+	SourceWidth  int    `json:"source_width,omitempty"`
+	SourceHeight int    `json:"source_height,omitempty"`
 }
 
-// isImageExt 判斷副檔名看起來像不像影像。掃描目錄時用它過濾，只是為了
-// 避免開啟目錄下每一個無關檔案；被選中的檔案仍以 magic bytes 判定格式。
 func isImageExt(ext string) bool {
 	_, ok := formatNames[strings.ToLower(strings.TrimPrefix(ext, "."))]
 	return ok
@@ -76,7 +73,7 @@ func Convert(inputs []string, req ConvertRequest) ([]Result, []error) {
 	return results, errs
 }
 
-// ConvertFile 執行單一檔案的轉換管線：解碼 -> 依 EXIF 轉正 -> 縮放 -> 編碼。
+// ConvertFile 執行單一檔案的轉換管線：偵測 -> 解碼 -> 轉正 -> 縮放 -> 編碼 -> 原子寫入。
 func ConvertFile(src, dest string, req ConvertRequest) (Result, error) {
 	stat, err := os.Stat(src)
 	if err != nil {
@@ -98,59 +95,46 @@ func ConvertFile(src, dest string, req ConvertRequest) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+
+	srcInfo, _ := Inspect(src)
 	meta := parseHeader(sourceFormat, data)
-	rotated := req.AutoRotate && meta.Orientation > 1
+	rotated := req.AutoRotate && (meta.Orientation > 1 || srcInfo.Orientation > 1)
 
-	// 每一格都走同一條轉換路徑，輸出因此保持同尺寸 —— 動畫編碼器要求如此。
-	transform := func(frame image.Image) image.Image {
-		if req.AutoRotate {
-			frame = ApplyOrientation(frame, meta.Orientation)
+	encoded, outW, outH, frames, srcFrames, err := vipsConvertWithLibvips(data, sourceFormat, meta, req)
+	if err != nil {
+		// 若 JPEG EXIF 超過 64KB APP1 上限導致 libvips 寫入失敗，退回只保留核心 EXIF 重試。
+		if len(meta.Exif) > 0 && req.PreserveExif && req.Target == FORMAT_JPEG {
+			strippedReq := req
+			strippedReq.PreserveExif = false
+			if baseEncoded, bw, bh, bf, bsf, berr := vipsConvertWithLibvips(data, sourceFormat, meta, strippedReq); berr == nil {
+				if withExif, reduced, aerr := attachExif(baseEncoded, req.Target, meta.Exif, image.Rect(0, 0, bw, bh), rotated); aerr == nil {
+					encoded, outW, outH, frames, srcFrames = withExif, bw, bh, bf, bsf
+					err = nil
+					if reduced {
+						slog.Info("exif reduced to fit the container",
+							"source", src, "dest", dest, "target", string(req.Target),
+							"dropped", "maker note, embedded thumbnail")
+					}
+					return commitConvertResult(src, dest, stat.Size(), sourceFormat, srcInfo, req, encoded, outW, outH, frames, srcFrames, true, reduced)
+				}
+			}
 		}
-		return Resize(frame, req.Resize)
+		return Result{}, err
 	}
 
-	var buf bytes.Buffer
-	var b image.Rectangle
-	frames := 1
-
-	if req.animates(sourceFormat, meta) {
-		anim, err := DecodeAnimation(data, sourceFormat)
-		if err != nil {
-			return Result{}, err
-		}
-		anim = anim.Transform(transform)
-		if err := EncodeAnimation(&buf, anim, req.Target, req.Encode); err != nil {
-			return Result{}, err
-		}
-		b = anim.Bounds()
-		frames = len(anim.Frames)
-	} else {
-		img, _, err := Decode(data)
-		if err != nil {
-			return Result{}, err
-		}
-		img = transform(img)
-		if err := Encode(&buf, img, req.Target, req.Encode); err != nil {
-			return Result{}, err
-		}
-		b = img.Bounds()
-
-		// 使用者自己要求壓成單格時不必警告 —— 那是預期中的結果。
-		if meta.Frames > 1 && !req.FirstFrame {
-			slog.Warn("animation flattened to a single frame",
-				"source", src, "dest", dest, "target", string(req.Target),
-				"source_frames", meta.Frames, "reason", flattenReason(req, sourceFormat))
-		}
+	if srcFrames > 1 && frames == 1 && !req.FirstFrame {
+		slog.Warn("animation flattened to a single frame",
+			"source", src, "dest", dest, "target", string(req.Target),
+			"source_frames", srcFrames, "reason", flattenReason(req, sourceFormat))
 	}
-	encoded := buf.Bytes()
 
+	// 確保 EXIF 中的尺寸與 orientation 與輸出完全一致，並視需要精簡過大的 MakerNote。
 	carriedExif, reducedExif := false, false
-	if req.PreserveExif && len(meta.Exif) > 0 {
-		withExif, reduced, err := attachExif(encoded, req.Target, meta.Exif, b, rotated)
-		if err != nil {
-			// EXIF 帶不過去不該讓整張圖轉換失敗；影像本身是主要產物。
+	if req.PreserveExif && len(meta.Exif) > 0 && (req.Target == FORMAT_JPEG || req.Target == FORMAT_PNG || req.Target == FORMAT_WEBP) {
+		withExif, reduced, aerr := attachExif(encoded, req.Target, meta.Exif, image.Rect(0, 0, outW, outH), rotated)
+		if aerr != nil {
 			slog.Warn("exif not carried over",
-				"source", src, "dest", dest, "target", string(req.Target), "reason", err)
+				"source", src, "dest", dest, "target", string(req.Target), "reason", aerr)
 		} else {
 			encoded, carriedExif, reducedExif = withExif, true, reduced
 			if reduced {
@@ -159,8 +143,23 @@ func ConvertFile(src, dest string, req ConvertRequest) (Result, error) {
 					"dropped", "maker note, embedded thumbnail")
 			}
 		}
+	} else if req.PreserveExif && (len(meta.Exif) > 0 || srcInfo.Orientation > 0) {
+		carriedExif = true
 	}
 
+	return commitConvertResult(src, dest, stat.Size(), sourceFormat, srcInfo, req, encoded, outW, outH, frames, srcFrames, carriedExif, reducedExif)
+}
+
+func commitConvertResult(
+	src, dest string,
+	sourceBytes int64,
+	sourceFormat Format,
+	srcInfo Info,
+	req ConvertRequest,
+	encoded []byte,
+	outW, outH, frames, srcFrames int,
+	carriedExif, reducedExif bool,
+) (Result, error) {
 	if err := writeAtomically(dest, encoded); err != nil {
 		return Result{}, err
 	}
@@ -169,20 +168,20 @@ func ConvertFile(src, dest string, req ConvertRequest) (Result, error) {
 		Source:       src,
 		Dest:         dest,
 		Format:       req.Target,
-		Width:        b.Dx(),
-		Height:       b.Dy(),
+		Width:        outW,
+		Height:       outH,
 		Bytes:        int64(len(encoded)),
-		SourceBytes:  stat.Size(),
+		SourceBytes:  sourceBytes,
 		Exif:         carriedExif,
 		ExifReduced:  reducedExif,
 		Frames:       frames,
-		SourceFrames: meta.Frames,
+		SourceFrames: srcFrames,
+		SourceFormat: sourceFormat,
+		SourceWidth:  srcInfo.Width,
+		SourceHeight: srcInfo.Height,
 	}, nil
 }
 
-// attachExif 把來源 EXIF 校正後寫進輸出。區塊塞不進容器的段落上限時，
-// 退而求其次只保留必要欄位再試一次 —— 少幾個曝光參數遠好過整段丟掉
-// 拍攝時間與相機資訊。
 func attachExif(encoded []byte, target Format, source []byte, bounds image.Rectangle, rotated bool) ([]byte, bool, error) {
 	w, h := bounds.Dx(), bounds.Dy()
 
@@ -206,13 +205,10 @@ func attachExif(encoded []byte, target Format, source []byte, bounds image.Recta
 	return out, true, nil
 }
 
-// animates 判斷這次轉換該不該保留整段動畫。三個條件缺一不可：
-// 來源真的是多格、來源格式讀得出畫格序列、目標格式裝得下動畫。
 func (r ConvertRequest) animates(source Format, meta headerMeta) bool {
 	return !r.FirstFrame && meta.Frames > 1 && source.Animatable() && r.Target == FORMAT_WEBP
 }
 
-// flattenReason 說明動畫為什麼被壓成單格，讓警告訊息能直接指出原因。
 func flattenReason(r ConvertRequest, source Format) string {
 	switch {
 	case !source.Animatable():
@@ -224,8 +220,6 @@ func flattenReason(r ConvertRequest, source Format) string {
 	}
 }
 
-// writeAtomically 先寫同目錄的暫存檔再改名。寫到一半失敗不會留下半個
-// 檔案 —— 尤其是 dest 與來源相同（原地轉換）的情況。
 func writeAtomically(dest string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
@@ -288,7 +282,6 @@ func ExpandInputs(inputs []string) ([]string, []error) {
 	return files, errs
 }
 
-// resolveDests 決定每個來源檔的輸出路徑。
 func resolveDests(sources []string, req ConvertRequest) ([]string, error) {
 	dests := make([]string, len(sources))
 
@@ -313,8 +306,6 @@ func resolveDests(sources []string, req ConvertRequest) ([]string, error) {
 	return dests, nil
 }
 
-// isDirTarget 判斷 -o 該當成目錄看待。路徑已存在時直接看它是不是目錄；
-// 還不存在時，帶影像副檔名的視為檔名，其餘（含以分隔符結尾者）視為待建目錄。
 func isDirTarget(output string) bool {
 	if strings.HasSuffix(output, string(os.PathSeparator)) {
 		return true
@@ -325,7 +316,6 @@ func isDirTarget(output string) bool {
 	return !isImageExt(filepath.Ext(output))
 }
 
-// replaceExt 換掉副檔名，保留其餘檔名。
 func replaceExt(path, ext string) string {
 	return strings.TrimSuffix(path, filepath.Ext(path)) + ext
 }

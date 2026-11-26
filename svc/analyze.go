@@ -9,8 +9,7 @@ import (
 	"path/filepath"
 )
 
-// Info 是 analyze 對單一檔案的完整報告。所有欄位都只由檔頭推得，
-// 過程中不解碼像素資料。
+// Info 是 analyze 對單一檔案的完整報告。
 type Info struct {
 	Path        string `json:"path"`
 	Format      Format `json:"format"`
@@ -31,7 +30,7 @@ type Info struct {
 	Bytes       int64  `json:"bytes"`
 }
 
-// Inspect 讀取檔案並回報其影像屬性。格式一律以 magic bytes 判定，
+// Inspect 讀取檔案並回報其影像屬性。格式一律以內容判定，
 // 副檔名只用來標示 Mismatch。
 func Inspect(path string) (Info, error) {
 	stat, err := os.Stat(path)
@@ -49,8 +48,9 @@ func Inspect(path string) (Info, error) {
 
 	cfg, name, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		// 認得出格式卻讀不到尺寸時，仍然回報格式與檔案大小。
-		// 「這是一張 heic」對使用者的價值遠高於「不是支援的影像」。
+		if info, verr := vipsInspectBuffer(path, data, stat.Size()); verr == nil {
+			return info, nil
+		}
 		if f := SniffUndecodable(data); f != "" {
 			return undecodableInfo(path, f, stat.Size()), nil
 		}
@@ -82,8 +82,7 @@ func Inspect(path string) (Info, error) {
 	return info, nil
 }
 
-// undecodableInfo 組出一份「只知道格式」的報告。尺寸相關欄位一律留零值，
-// 由 Decodable 為 false 表明那不是「零像素」而是「沒讀到」。
+// undecodableInfo 組出一份「只知道格式」的報告（如無像素資料的 ftyp stub）。
 func undecodableInfo(path string, f Format, size int64) Info {
 	info := Info{
 		Path:      path,
@@ -113,7 +112,6 @@ func InspectAll(paths []string) ([]Info, []error) {
 	return infos, errs
 }
 
-// colorModelName 把 image.Config 的 color model 轉成可讀名稱。
 func colorModelName(m color.Model) string {
 	switch m {
 	case color.RGBAModel:
@@ -143,18 +141,16 @@ func colorModelName(m color.Model) string {
 	return "unknown"
 }
 
-// aspectRatio 以最大公因數約分長寬。約不出小整數時（例如 3021x4032）
-// 改用倍率表示，避免輸出 1007:1344 這種無助於判讀的數字。
 func aspectRatio(w, h int) string {
 	if w <= 0 || h <= 0 {
 		return ""
 	}
 	g := gcd(w, h)
 	rw, rh := w/g, h/g
-	if rw <= 32 && rh <= 32 {
-		return fmt.Sprintf("%d:%d", rw, rh)
+	if rw > 32 || rh > 32 {
+		return fmt.Sprintf("%.2f:1", float64(w)/float64(h))
 	}
-	return fmt.Sprintf("%.2f:1", float64(w)/float64(h))
+	return fmt.Sprintf("%d:%d", rw, rh)
 }
 
 func gcd(a, b int) int {

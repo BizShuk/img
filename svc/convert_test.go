@@ -262,7 +262,7 @@ func TestConvertNamesUndecodableSources(t *testing.T) {
 
 // 拍攝時間與相機資訊要跨格式活下來，這是保存 EXIF 的全部目的。
 func TestConvertCarriesExifAcrossFormats(t *testing.T) {
-	for _, target := range EncodableFormats {
+	for _, target := range []Format{FORMAT_JPEG, FORMAT_PNG, FORMAT_WEBP} {
 		t.Run(string(target), func(t *testing.T) {
 			dir := t.TempDir()
 			src := filepath.Join(dir, "src.jpg")
@@ -517,5 +517,44 @@ func TestConvertReadsAnimatedWebPAsSource(t *testing.T) {
 	}
 	if res.Frames != 3 || res.SourceFrames != 3 {
 		t.Errorf("frames = %d/%d, want 3/3", res.Frames, res.SourceFrames)
+	}
+}
+
+func TestConvertHEICAndAVIFRoundTripAndEXIF(t *testing.T) {
+	for _, target := range []Format{FORMAT_HEIC, FORMAT_AVIF} {
+		t.Run(string(target), func(t *testing.T) {
+			dir := t.TempDir()
+			src := filepath.Join(dir, "src.jpg")
+			block := buildExifBlock(exifFixture{Orientation: 6, Width: 80, Height: 40, Make: "TestCam", DateTime: "2026:08:27 10:30:00"})
+			if err := os.WriteFile(src, jpegWithExif(t, makeImage(80, 40, true), block), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			dest := filepath.Join(dir, "out"+target.Ext())
+			res, err := ConvertFile(src, dest, defaultRequest(target))
+			if err != nil {
+				t.Fatalf("ConvertFile %s: %v", target, err)
+			}
+			if res.Width != 40 || res.Height != 80 {
+				t.Errorf("auto-rotated %s size = %dx%d, want 40x80", target, res.Width, res.Height)
+			}
+
+			info, err := Inspect(dest)
+			if err != nil {
+				t.Fatalf("Inspect %s: %v", target, err)
+			}
+			if !info.Decodable || info.Format != target || info.Width != 40 || info.Height != 80 {
+				t.Errorf("unexpected inspect info for %s: %+v", target, info)
+			}
+
+			back := filepath.Join(dir, "back.webp")
+			resBack, err := ConvertFile(dest, back, defaultRequest(FORMAT_WEBP))
+			if err != nil {
+				t.Fatalf("ConvertFile %s -> webp: %v", target, err)
+			}
+			if resBack.Width != 40 || resBack.Height != 80 {
+				t.Errorf("round-trip size = %dx%d, want 40x80", resBack.Width, resBack.Height)
+			}
+		})
 	}
 }

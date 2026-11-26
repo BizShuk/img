@@ -33,15 +33,14 @@ func TestParseFormatAcceptsAliasesAndRejectsOthers(t *testing.T) {
 	}
 }
 
-// convert 的 -f 只能收能寫出來的格式。gif / tiff 讀得進來但寫不出去，
-// heic / avif 連讀都不行 —— 三者都必須在旗標層就被擋下。
+// convert / rule 只收能寫出來的格式；gif 只能當來源。
 func TestParseTargetFormatOnlyAcceptsEncodable(t *testing.T) {
-	for _, in := range []string{"jpg", "png", "webp"} {
+	for _, in := range []string{"jpg", "png", "webp", "heic", "avif", "tiff"} {
 		if _, err := ParseTargetFormat(in); err != nil {
 			t.Errorf("ParseTargetFormat(%q) unexpected error: %v", in, err)
 		}
 	}
-	for _, in := range []string{"gif", "tiff", "heic", "avif", "bmp"} {
+	for _, in := range []string{"gif", "bmp"} {
 		if _, err := ParseTargetFormat(in); err == nil {
 			t.Errorf("ParseTargetFormat(%q) should fail", in)
 		}
@@ -57,9 +56,9 @@ func TestFormatCapabilities(t *testing.T) {
 		{FORMAT_PNG, true, true},
 		{FORMAT_WEBP, true, true},
 		{FORMAT_GIF, false, true},
-		{FORMAT_TIFF, false, true},
-		{FORMAT_HEIC, false, false},
-		{FORMAT_AVIF, false, false},
+		{FORMAT_TIFF, true, true},
+		{FORMAT_HEIC, true, true},
+		{FORMAT_AVIF, true, true},
 	}
 	for _, tc := range cases {
 		if got := tc.f.Encodable(); got != tc.encodable {

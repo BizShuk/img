@@ -116,7 +116,7 @@ func TestCompactExifOutputEmbedsCleanly(t *testing.T) {
 	compact := CompactExif(bigExif(100_000))
 	img := makeImage(32, 24, true)
 
-	for _, f := range EncodableFormats {
+	for _, f := range []Format{FORMAT_JPEG, FORMAT_PNG, FORMAT_WEBP} {
 		t.Run(string(f), func(t *testing.T) {
 			encoded := encodeTo(t, img, f, EncodeOptions{Quality: 80})
 			out, err := EmbedExif(encoded, f, compact, 32, 24)

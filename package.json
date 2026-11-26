@@ -2,13 +2,13 @@
   "name": "img",
   "version": "0.0.0",
   "private": true,
-  "description": "圖片格式轉換與檢視 CLI：webp / jpg / png 互轉、尺寸調整、只讀檔頭的影像屬性報告",
+  "description": "圖片格式轉換、規則批次處理與檢視 CLI：支援 HEIC / AVIF / WebP / JPG / PNG / TIFF / GIF",
   "scripts": {
-    "dev": "go run .",
-    "test": "go test ./...",
-    "build": "go build -o bin/img .",
-    "install": "go install .",
-    "lint": "gofmt -l . && go vet ./...",
+    "dev": "PKG_CONFIG_PATH=\"$(brew --prefix libarchive)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}\" go run .",
+    "test": "PKG_CONFIG_PATH=\"$(brew --prefix libarchive)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}\" go test -race ./...",
+    "build": "PKG_CONFIG_PATH=\"$(brew --prefix libarchive)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}\" go build -o bin/img .",
+    "install": "PKG_CONFIG_PATH=\"$(brew --prefix libarchive)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}\" go install .",
+    "lint": "PKG_CONFIG_PATH=\"$(brew --prefix libarchive)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}\" sh -c 'test -z \"$(gofmt -l .)\" && go vet ./...'",
     "clean": "rm -rf bin"
   }
 }

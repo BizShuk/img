@@ -2,5 +2,41 @@
   "quality": 82,
   "webp_method": 4,
   "resize_mode": "fit",
-  "log_level": "warn"
+  "log_level": "info",
+  "log_format": "text",
+  "log_retention_days": 30,
+  "rules": [
+    {
+      "name": "heic-4k-webp",
+      "enabled": false,
+      "source_dir": "~/Pictures/incoming",
+      "pattern": "*.heic",
+      "recursive": false,
+      "from_types": ["heic"],
+      "min_bytes": 0,
+      "min_width": 0,
+      "min_height": 0,
+      "to_type": "webp",
+      "output_dir": "",
+      "resize": {
+        "width": 3840,
+        "height": 2160,
+        "scale": 0,
+        "mode": "fit",
+        "allow_upscale": false
+      },
+      "format_options": {
+        "quality": 82,
+        "lossless": false,
+        "effort": 4,
+        "compression": 6,
+        "strip_metadata": false,
+        "auto_rotate": true,
+        "first_frame": false
+      },
+      "retain_original": true,
+      "archive_dir": "",
+      "overwrite": false
+    }
+  ]
 }

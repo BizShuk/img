@@ -1,6 +1,6 @@
 ---
 name: img
-description: Use when converting images between webp, jpg and png, resizing or batch-shrinking images, stripping or preserving photo metadata, or inspecting an image's real format, dimensions, pixel count, colour model, alpha channel or EXIF orientation with the `img` CLI. Also identifies HEIC and AVIF files by magic bytes. Triggers on "convert this to webp", "shrink these images", "what size is this image", "strip GPS from these photos", "把圖轉成 webp", "批次縮圖", "這張圖多大", "清掉照片的定位資訊", or when an image's extension is suspected to be lying about its real format.
+description: Use when converting images between heic, webp, jpg, png, avif and tiff, configuring folder/pattern batch conversion rules (`img run`), resizing or shrinking images for 4K/HiDPI displays, checking 30-day conversion logs, or inspecting image metadata and dimensions with `img`. Triggers on "convert this to webp", "convert heic", "shrink these images", "what size is this image", "strip GPS from these photos", "img run", "把圖轉成 webp", "HEIC 轉檔", "批次縮圖", "這張圖多大", "清掉照片的定位資訊".
 metadata:
     source: https://github.com/BizShuk/img
 ---
@@ -9,155 +9,136 @@ metadata:
 
 ## Overview
 
-`img` 是單一執行檔的圖片工具，兩個子命令：`analyze` 只讀檔頭回報影像屬性，
-`convert` 轉換格式並調整尺寸。
-
-`格式能力分三級`，回答使用者之前先確認目標落在哪一級：
-
-| 格式 | 讀 | 寫 |
-| :--- | :--: | :--: |
-| `jpg` / `png` / `webp` | ✅ | ✅ |
-| `gif` / `tiff` | ✅ | ❌ 只能當來源 |
-| `heic` / `avif` | ❌ 只認得出格式名 | ❌ |
-
-`動畫`：`gif` 與 `webp` 的動畫整段轉得過去，但`只有 webp 裝得下`。
-目標是 `jpg` / `png` 時只會取第一格。
-
-使用者拿 HEIC 來要求轉檔時，`img` 幫不上忙 —— 直接說明並改建議 macOS 內建的
-`sips -s format jpeg <in> --out <out>`，`不要`假裝可以。
-
-`不需要 ImageMagick、cwebp 或 sips`。要判讀圖片屬性時優先用 `img analyze --json`，
-它的輸出是穩定的結構化資料；`sips -g` 的輸出格式隨 macOS 版本變動，`file` 只給一行字串。
+`img` 是單一執行檔的圖片工具（基於 `libvips` / `cshum/vipsgen`），提供三個子命令：
+`analyze` 讀取檔頭回報影像屬性，`convert` 進行單次或目錄轉檔與縮放，`run` 依 `~/.config/img/settings.json` 中的 `rules[]` 執行批次轉檔並寫入每日輪替的轉檔路徑紀錄（最多保留 30 天）。
 
 ## Precondition
 
+需先安裝系統依賴 `libvips`（含 `libheif`）：
+
 ```bash
-command -v img || (cd ~/projects/tools/img && go install .)
+brew install vips
+command -v img || (cd ~/projects/tools/img && npm run install)
 ```
 
-`img` 不存在且找不到 source checkout 時，直接回報缺少工具，`不要`改用
-ImageMagick 或 sips 代打 —— 那會讓後續步驟的假設（格式判定、EXIF 行為）失效。
+從原始碼建置時，若 Homebrew 將 `libarchive` 設為 keg-only，請使用 `npm run build` / `npm run test`（已自動帶入 `PKG_CONFIG_PATH="$(brew --prefix libarchive)/lib/pkgconfig"`）。
 
-## `img analyze` — 判讀圖片
+## Supported Image Types & Capabilities
+
+| 格式 | 輸入 (Read) | 輸出 (Write) | 動畫 | Alpha 透明 | 中繼資料 (EXIF / ICC) | 尺寸上限 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| `heic` / `heif` | ✅ | ✅ | — | ✅ | ✅ | 受 libheif / HEVC 編碼器限制 |
+| `avif` | ✅ | ✅ | — | ✅ | ✅ | 受 libheif / AV1 編碼器限制 |
+| `webp` | ✅ | ✅ | ✅ | ✅ | ✅ | **16383 x 16383 px** |
+| `jpg` / `jpeg` | ✅ | ✅ | — | ❌ (自動壓白底) | ✅ (APP1 上限 64 KB, 超出自動精簡) | **65535 x 65535 px** |
+| `png` | ✅ | ✅ | — | ✅ | ✅ | 無硬上限 (實務受記憶體限制) |
+| `tiff` / `tif` | ✅ | ✅ | — | ✅ | ✅ | 無硬上限 |
+| `gif` | ✅ | ❌ (僅作來源) | ✅ (轉 webp 可保留) | ✅ | — | — |
+
+- 格式一律由**實際檔頭內容**判定，`ExtFormat` 與實際內容不符時 `analyze` 會標示 `mismatch: true`。
+- `gif` 與多頁 `webp` 轉成 `webp` 時會保留全部畫格；轉成其他格式（或加 `--first-frame`）只保留第一格並發警告。
+
+## Format Options & Supported Ranges
+
+| 參數 (`convert` flag / `rule.format_options`) | 適用目標格式 | 有效範圍 | 預設 | 說明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `quality` / `-q, --quality` | `webp`, `jpg`, `heic`, `avif`, `tiff` | `1 - 100` | `82` | 有損壓縮品質（`webp` 在 `lossless` 時忽略；`png` 不適用） |
+| `lossless` / `--lossless` | `webp`, `heic`, `avif`, `tiff` | `true` / `false` | `false` | 無損編碼；不可用於 `jpg` / `png`（會直接報錯） |
+| `effort` / `--method` | `webp` / `heic`, `avif` | `webp`: `0 - 6`<br>`heic`/`avif`: `0 - 9` | `4` | CPU 壓縮強度；數值越高檔案越小、耗時越長 |
+| `compression` | `png` | `0 - 9` | `6` | zlib 無損壓縮等級（0 不壓縮最快、9 最小） |
+| `strip_metadata` / `--strip-exif` | 全部輸出格式 | `true` / `false` | `false` | 清除拍攝時間、相機與 `GPS` 座標，同時保留 ICC 顯色描述檔 |
+| `auto_rotate` / `--no-auto-rotate` | 全部輸出格式 | `true` / `false` | `true` | 依 EXIF orientation 自動轉正像素並將 orientation 歸 `1` |
+| `first_frame` / `--first-frame` | `gif` / `webp` 來源 | `true` / `false` | `false` | 強制壓成第一格靜態圖 |
+
+## Size Filters & Resize Supported Ranges
+
+### 來源篩選門檻 (`img run` 規則)
+
+- `min_bytes`: 來源檔案大小下限（bytes，`>= 0`，`0` 表示不限）。
+- `min_width` / `min_height`: 來源影像有效像素寬 / 高下限（px，`>= 0`，`0` 表示不限；若 `auto_rotate: true`，會先套用 EXIF 轉正後的方向比對）。
+
+### 目標縮放參數 (`resize` / `-w`, `-H`, `--scale`, `--mode`, `--upscale`)
+
+| 參數 | 有效範圍 | 說明 |
+| :--- | :--- | :--- |
+| `width` / `-w` | `> 0` (px) | 目標寬度；僅給一邊時等比換算另一邊 |
+| `height` / `-H` | `> 0` (px) | 目標高度；不可超過輸出容器上限 (`webp`: 16383, `jpg`: 65535) |
+| `scale` / `--scale` | `> 0.0` (如 `0.5`) | 縮放倍率；**不可與 `width` / `height` 併用** |
+| `mode` / `--mode` | `fit` / `cover` / `exact` | 兩邊皆給定時：`fit` 等比落在框內、`cover` 填滿並置中裁切（需寬高皆給）、`exact` 強制拉伸（需寬高皆給） |
+| `allow_upscale` / `--upscale` | `true` / `false` | 預設 `false`：來源小於目標時維持原尺寸不放大 |
+
+## Cost-Efficient Monitor Presets (Current Mac)
+
+本機顯示器規格為 **DELL S2722QC 27" 4K UHD（實體解析度 `3840 x 2160`，macOS HiDPI 2x UI 等效 `1920 x 1080 @ 60Hz`）**。
+以此螢幕為基準，最兼顧畫質、體積與編解碼成本的設定如下：
+
+| 使用情境 | 建議目標格式 | 目標尺寸 (`mode`) | 編碼選項 | 效益說明 |
+| :--- | :--- | :--- | :--- | :--- |
+| **4K 全螢幕 / 照片歸檔瀏覽** (iPhone HEIC / 相機 JPG) | `webp` | `3840 x 2160` (`fit`, `allow_upscale: false`) | `quality: 82`, `effort: 4` | 1:1 對齊 4K 螢幕實體像素上限，消除 12MP–48MP 冗餘像素；較原 HEIC/JPG 體積更省且支援 EXIF/ICC |
+| **日常文件 / 網頁 / HiDPI 2x 視窗** | `webp` | `width: 1920` (`fit`, `allow_upscale: false`) | `quality: 82`, `effort: 4`, `strip_metadata: true` | 符合 `1920x1080` 邏輯寬度（或半螢幕 2x Retina），兼顧閱讀清晰與快速載入 |
+| **4K 螢幕截圖 / UI 圖表** | `webp` | `3840 x 2160` (`fit`) 或原尺寸 | `lossless: true`, `effort: 4`（或 `quality: 88`） | 取代數 MB 的 Retina PNG，文字邊緣銳利不糊且大幅縮減空間 |
+| **縮圖 / 頭像 / 預覽卡 (2x Retina)** | `webp` | `800 x 800` (`cover`) | `quality: 78`, `effort: 4`, `strip_metadata: true` | 對應 `400 x 400` UI 卡片的 2x HiDPI 解析度 |
+
+範例規則（`~/.config/img/settings.json`）：
+
+```json
+{
+  "log_level": "info",
+  "log_retention_days": 30,
+  "rules": [
+    {
+      "name": "heic-4k-webp",
+      "enabled": true,
+      "source_dir": "~/Pictures/incoming",
+      "pattern": "*.heic,*.jpg",
+      "recursive": false,
+      "from_types": ["heic", "jpeg"],
+      "min_bytes": 524288,
+      "min_width": 1920,
+      "to_type": "webp",
+      "output_dir": "~/Pictures/optimized",
+      "resize": { "width": 3840, "height": 2160, "mode": "fit", "allow_upscale": false },
+      "format_options": { "quality": 82, "effort": 4, "auto_rotate": true, "strip_metadata": false },
+      "retain_original": true
+    }
+  ]
+}
+```
+
+## Commands
+
+### `img analyze`
 
 ```bash
 img analyze <path>... [--json]
 ```
 
-`一律加 --json`，除非使用者明確要求給人看的輸出。
+一律加 `--json` 取得結構化輸出（`format`, `decodable`, `width`, `height`, `pixels`, `ratio`, `color_model`, `bit_depth`, `has_alpha`, `orientation`, `frames`, `bytes`, `mismatch`）。
 
-回傳一個陣列，每個元素的欄位：
-
-| 欄位 | 型別 | 意義 |
-| :--- | :--- | :--- |
-| `path` | string | 輸入路徑 |
-| `format` | string | `jpeg` / `png` / `webp` / `gif` / `tiff` / `heic` / `avif`，`由 magic bytes 判定` |
-| `mime` | string | media type |
-| `decodable` | bool | `false` 時只有 `format` / `mime` / `bytes` 有意義，尺寸欄位一律為 `0` |
-| `ext_format` | string | 副檔名指涉的格式；副檔名無法辨識時不出現 |
-| `mismatch` | bool | 副檔名與實際格式不符 |
-| `width` / `height` | int | 像素尺寸 |
-| `pixels` | int | `width * height` |
-| `ratio` | string | 約分後的長寬比，例如 `4:3`；約不出小整數時給 `0.75:1` |
-| `color_model` | string | `RGBA` / `NRGBA` / `YCbCr` / `Gray` / `Palette` 等 |
-| `bit_depth` | int | 每通道位元數 |
-| `has_alpha` | bool | 是否帶透明通道 |
-| `orientation` | int | EXIF orientation 1-8；`0` 表示未帶此資訊 |
-| `frames` | int | 動畫張數；靜態圖為 `1` |
-| `progressive` | bool | 僅 JPEG，非漸進式時不出現 |
-| `bytes` | int | 檔案大小 |
-
-### 要點 (What to rely on)
-
-- `format` 與副檔名無關。判斷「這是什麼圖」時只看 `format`，不要看路徑。
-- `mismatch` 為 `true` 是實質問題，`要主動告知使用者`：檔案叫 `.png`
-  但內容是 webp，很多下游工具（瀏覽器以外）會拒收。
-- `orientation` 為 `6` 或 `8` 表示這是`手機直拍且尚未轉正`的照片，
-  它的 `width` / `height` 是`儲存時`的尺寸，`顯示時會互換`。
-- `decodable` 為 `false` 時，`width` / `height` / `pixels` 的 `0` 表示`沒讀到`
-  而不是`零像素`。回報時不要把它講成「這張圖是 0x0」。
-- `analyze` `不解碼像素`，因此不會回報主色、平均亮度或畫面內容。
-  使用者問「這張圖裡有什麼」時，`img` 幫不上忙，改用視覺模型讀圖。
-
-## `img convert` — 轉換與縮圖
+### `img convert`
 
 ```bash
-img convert <path>... -f <webp|jpg|png> [flags]
+img convert <path>... -f <webp|jpg|png|heic|avif|tiff> [flags]
 ```
 
-| 旗標 | 作用 |
-| :--- | :--- |
-| `-f, --format` | 目標格式，`必填`，只收 `jpg` / `png` / `webp` |
-| `-o, --output` | 目錄則逐檔輸出並沿用原檔名；檔名則`只允許單一輸入`；未給則輸出到原檔旁 |
-| `-w, --width` | 目標寬度 |
-| `-H, --height` | 目標高度（`大寫 H`，`-h` 是 help） |
-| `--scale` | 倍率縮放，`不能與 -w / -H 併用` |
-| `--mode` | `fit`（預設）/ `cover` / `exact`，只在寬高都給時有差別 |
-| `--upscale` | 允許放大；`預設不放大` |
-| `-q, --quality` | 1-100，對 jpg 與 lossy webp 生效 |
-| `--lossless` | webp 專用，`用在 jpg / png 會直接報錯` |
-| `--method` | webp 壓縮強度 0-6，越大越慢越小 |
-| `--no-auto-rotate` | 保留儲存時的像素方向，不套用 EXIF 轉正 |
-| `--strip-exif` | 清掉拍攝時間、相機與 `GPS`；`預設是保留` |
-| `--first-frame` | 把動畫壓成第一格的靜態圖 |
-| `--overwrite` | 允許覆寫；`預設拒絕` |
-| `--json` | 輸出結構化結果 |
+- `-o, --output`: 輸出目錄或單檔路徑（未給則輸出到原檔旁）。
+- `--delete-original`: 轉檔成功後刪除原檔（預設保留原檔）。
+- `--overwrite`: 允許覆寫既有輸出檔（預設拒絕）。
 
-輸入接受多個路徑，也接受目錄（`只掃該層，不遞迴`）。
+### `img run` — 依規則批次轉換與紀錄
 
-### 尺寸語意 (Resize semantics)
+```bash
+img config default            # 產生或補齊 ~/.config/img/settings.json
+img run --dry-run --json      # 先演練並檢查預計轉換清單
+img run                       # 執行所有 enabled 規則
+img run --rule heic-4k-webp   # 只跑指定規則
+```
 
-只給一邊時依原比例算另一邊。兩邊都給時：
-
-- `fit` 等比縮到`框內`，輸出`可能小於`框。
-- `cover` 等比縮到`填滿`框後置中裁切，輸出`正好等於`框，`會裁掉內容`。
-- `exact` 直接拉伸，輸出`正好等於`框，`會變形`。
-
-需要固定尺寸的縮圖（頭像、卡片）用 `cover`；只是要「不超過某個大小」用 `fit`。
-`exact` 只在使用者明確接受變形時使用。
-
-## Common tasks
-
-| 目標 | 指令 |
-| :--- | :--- |
-| 單檔轉 webp | `img convert hero.png -f webp` |
-| 整個目錄批次縮到寬 1200 的 webp | `img convert ./pics -f webp -w 1200 -o out/` |
-| 產生 400x400 的正方形縮圖 | `img convert a.jpg -f webp -w 400 -H 400 --mode cover -o thumb.webp` |
-| 需要無損（圖表、截圖、線稿） | `img convert chart.png -f webp --lossless -o chart.webp` |
-| 檢查一批圖的實際格式 | `img analyze ./pics/*.png --json` |
-| 確認照片是否需要轉正 | `img analyze photo.jpg --json`，看 `orientation` |
-| 發佈到網路前清掉定位資訊 | `img convert photo.jpg -f webp --strip-exif -o web/` |
-| 動畫 GIF 換成體積小很多的動畫 WebP | `img convert loop.gif -f webp` |
-| 從動畫取一張縮圖 | `img convert loop.gif -f webp --first-frame -w 320 -o thumb.webp` |
-
-## Behaviour to state up front
-
-回報結果給使用者時，這兩個預設行為`會改變輸出`，值得主動說明：
-
-- `EXIF 自動轉正`：帶 orientation 的照片轉檔後長寬可能互換，
-  這是`正確`的（顯示結果一致），但數字看起來會與原檔不同。
-  要保留原始像素方向得加 `--no-auto-rotate`。
-- `轉 JPEG 時壓白底`：JPEG 沒有透明通道，`img` 會把透明區域壓在白底上。
-  來源有 alpha 又需要保留透明時，目標格式必須是 `webp` 或 `png`。
-- `EXIF 預設跟著走`：拍攝時間、相機、鏡頭與 `GPS 座標`都會帶進輸出檔
-  （orientation 與尺寸欄位會自動校正）。輸出行尾的 `exif kept` 就是在講這件事。
-- `動畫預設整段保留`：輸出行尾的 `6/6 frames` 表示都轉過去了，
-  `1/6 frames` 表示只剩第一格 —— 看到後者要主動告知使用者掉幀了。
-- `exif kept (reduced)` 表示原本的 EXIF 塞不進 JPEG 的 64 KB 段落上限，
-  已改成只保留相機、鏡頭、拍攝時間、曝光參數與 GPS。`MakerNote 與內嵌縮圖
-  已丟棄` —— 使用者若在做原始照片歸檔，要提醒他們改用 webp 或 png 為目標。
+- **保留原檔 (`retain_original`)**：預設 `true`。設為 `false` 時，僅在轉檔成功並原子寫入後才刪除原檔（若同時設定 `archive_dir`，則改為搬移至封存目錄）；失敗或 `--dry-run` 絕不動原檔。
+- **30 天日期輪替轉換日誌**：每次 `run`（與 `convert`）會將處理的檔案路徑、格式、前後大小與原檔處置寫入 `~/.config/img/logs/convert-YYYY-MM-DD.jsonl`，並自動清理超過 `log_retention_days`（預設 `30` 天）的舊檔。
 
 ## Guardrails
 
-- `預設不覆寫`。批次轉換若中途報 `already exists`，先確認使用者要不要
-  `--overwrite`，`不要`自作主張加上去。
-- `-o` 指向單一檔名卻給了多個輸入會直接報錯，這是刻意的。批次一律給目錄。
-- 轉換是`逐檔獨立`的：單一檔案失敗不會中止其餘檔案，錯誤走 stderr。
-  回報時要把成功與失敗的數量分開講清楚。
-- `圖片要公開時主動提醒 GPS`。使用者說「要放上網站 / 傳給別人 / 發到社群」時，
-  預設加上 `--strip-exif`，並在回報中說明清掉了什麼。反過來，
-  使用者在`歸檔`照片時`不要`加 —— 那正是他們要保留的東西。
-- `不要`用 `img` 做內容分析（主色、OCR、物件辨識），它只讀檔頭與像素幾何。
-- `frames > 1` 的來源要轉成 `jpg` / `png` 時`一定會掉幀`。先告知使用者，
-  並確認他們要的是靜態圖；要保留動畫就必須以 `webp` 為目標。
-- APNG（`png` 且 `frames > 1`）`讀不出畫格`，轉檔一律只剩第一張。
+- 預設**不覆寫**既有目標檔且**保留原檔**；未經使用者明確要求，不要在腳本或指令擅自加 `--overwrite` 或 `--delete-original`。
+- 公開發佈或分享照片前，提醒或啟用 `--strip-exif` / `strip_metadata: true` 以移除 GPS 座標。
+- `frames > 1` 來源轉為非 `webp` 格式會壓成第一格並輸出警告，須向使用者說明。

@@ -8,16 +8,15 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// RootCmd 是 CLI 的根命令。img 本身不做事，所有功能都在子命令上。
+// RootCmd 是 CLI 的根命令。
 var RootCmd = &cobra.Command{
 	Use:   "img",
-	Short: "Image conversion and inspection CLI",
-	Long: `img 在 jpg / png / webp 之間轉換影像並調整尺寸，或只讀檔頭回報影像屬性。
+	Short: "Image conversion, rule-based batch processing, and inspection CLI",
+	Long: `img 支援在 webp / jpg / png / heic / avif / tiff 之間轉換影像並調整尺寸，
+透過 settings.json 的 rules[] 進行資料夾與規則批次轉檔（含 30 天輪替日誌），
+或只讀檔頭快速回報影像屬性。
 
-gif 與 tiff 只能當轉換來源；heic 與 avif 讀不開，但 analyze 仍認得出格式名。
-
-格式一律以 magic bytes 判定，與副檔名無關。WebP 走純 Go 路徑，
-不需要另外安裝 libwebp 或 ImageMagick。`,
+底層採用 libvips (cshum/vipsgen)，支援 HEIC/AVIF/WebP/JPEG/PNG/GIF/TIFF 解碼。`,
 	SilenceUsage:  true,
 	SilenceErrors: true,
 }
@@ -31,5 +30,5 @@ func Execute() {
 }
 
 func init() {
-	RootCmd.AddCommand(gosdkcmd.ConfigCmd, AnalyzeCmd, ConvertCmd)
+	RootCmd.AddCommand(gosdkcmd.ConfigCmd, AnalyzeCmd, ConvertCmd, RunCmd)
 }

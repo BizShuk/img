@@ -7,8 +7,7 @@ import (
 	"strings"
 )
 
-// Format 是本工具認得的影像格式。字面值刻意與 image.DecodeConfig
-// 回傳的 registered format name 一致，讓偵測結果可以直接轉型。
+// Format 是本工具認得的影像格式。
 type Format string
 
 const (
@@ -21,12 +20,32 @@ const (
 	FORMAT_AVIF Format = "avif"
 )
 
-// EncodableFormats 是 convert 的合法目標格式，供旗標說明與錯誤訊息共用。
-var EncodableFormats = []Format{FORMAT_JPEG, FORMAT_PNG, FORMAT_WEBP}
+// FormatMaxDim 記錄各輸出格式的最大單邊像素上限 (0 表示無容器硬上限)。
+const (
+	WEBP_MAX_DIM = 16383
+	JPEG_MAX_DIM = 65535
+)
 
-// DecodableFormats 是能讀進來的格式。比 EncodableFormats 多出 gif 與 tiff：
-// 兩者都有純 Go 的解碼器，但沒有值得引入的編碼器。
-var DecodableFormats = []Format{FORMAT_JPEG, FORMAT_PNG, FORMAT_WEBP, FORMAT_GIF, FORMAT_TIFF}
+// EncodableFormats 是 convert / run 的合法目標格式。
+var EncodableFormats = []Format{
+	FORMAT_JPEG,
+	FORMAT_PNG,
+	FORMAT_WEBP,
+	FORMAT_HEIC,
+	FORMAT_AVIF,
+	FORMAT_TIFF,
+}
+
+// DecodableFormats 是能讀進來的格式，涵蓋全部七種影像容器。
+var DecodableFormats = []Format{
+	FORMAT_JPEG,
+	FORMAT_PNG,
+	FORMAT_WEBP,
+	FORMAT_GIF,
+	FORMAT_TIFF,
+	FORMAT_HEIC,
+	FORMAT_AVIF,
+}
 
 // formatNames 是使用者輸入與格式的對應。副檔名與格式名共用同一張表。
 var formatNames = map[string]Format{
@@ -42,8 +61,7 @@ var formatNames = map[string]Format{
 	"avif": FORMAT_AVIF,
 }
 
-// ParseFormat 把格式名或副檔名正規化成 Format，涵蓋所有認得的格式
-// （包含不能解碼的 heic / avif）。判斷 mismatch 時用它。
+// ParseFormat 把格式名或副檔名正規化成 Format。
 func ParseFormat(s string) (Format, error) {
 	key := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(s), "."))
 	if f, ok := formatNames[key]; ok {
@@ -52,33 +70,51 @@ func ParseFormat(s string) (Format, error) {
 	return "", fmt.Errorf("unrecognised format %q", s)
 }
 
-// ParseTargetFormat 解析 convert 的 -f。只接受能寫出來的格式。
+// ParseTargetFormat 解析 convert / rule 的目標格式，只接受能寫出來的格式。
 func ParseTargetFormat(s string) (Format, error) {
 	f, err := ParseFormat(s)
 	if err != nil || !f.Encodable() {
-		return "", fmt.Errorf("unsupported target format %q (want one of jpg, png, webp)", s)
+		return "", fmt.Errorf("unsupported target format %q (want one of jpg, png, webp, heic, avif, tiff)", s)
 	}
 	return f, nil
 }
 
-// Encodable 回報這個格式能不能作為 convert 的輸出。
+// Encodable 回報這個格式能不能作為轉換輸出。
 func (f Format) Encodable() bool {
 	switch f {
-	case FORMAT_JPEG, FORMAT_PNG, FORMAT_WEBP:
+	case FORMAT_JPEG, FORMAT_PNG, FORMAT_WEBP, FORMAT_HEIC, FORMAT_AVIF, FORMAT_TIFF:
 		return true
 	default:
 		return false
 	}
 }
 
-// Decodable 回報這個格式能不能讀進來。heic 與 avif 只認得出名字。
+// Decodable 回報這個格式能不能讀進來。
 func (f Format) Decodable() bool {
 	switch f {
-	case FORMAT_JPEG, FORMAT_PNG, FORMAT_WEBP, FORMAT_GIF, FORMAT_TIFF:
+	case FORMAT_JPEG, FORMAT_PNG, FORMAT_WEBP, FORMAT_GIF, FORMAT_TIFF, FORMAT_HEIC, FORMAT_AVIF:
 		return true
 	default:
 		return false
 	}
+}
+
+// ValidateDimensions 檢查輸出尺寸是否落在目標格式允許的像素範圍內。
+func (f Format) ValidateDimensions(w, h int) error {
+	if w <= 0 || h <= 0 {
+		return fmt.Errorf("invalid image dimensions %dx%d", w, h)
+	}
+	switch f {
+	case FORMAT_WEBP:
+		if w > WEBP_MAX_DIM || h > WEBP_MAX_DIM {
+			return fmt.Errorf("webp dimensions %dx%d exceed %dpx limit", w, h, WEBP_MAX_DIM)
+		}
+	case FORMAT_JPEG:
+		if w > JPEG_MAX_DIM || h > JPEG_MAX_DIM {
+			return fmt.Errorf("jpeg dimensions %dx%d exceed %dpx limit", w, h, JPEG_MAX_DIM)
+		}
+	}
+	return nil
 }
 
 // Ext 回傳該格式的慣用副檔名（含點）。
@@ -137,14 +173,12 @@ var (
 	avifBrands = map[string]bool{"avif": true, "avis": true}
 )
 
-// SniffUndecodable 辨識那些 Go 的 image 註冊表認不出來、本工具也解不開的格式。
-// 目的只有一個：讓 analyze 能講出「這是 heic」，而不是「不是支援的影像」。
+// SniffUndecodable 從 ISO BMFF ftyp box 區分 HEIC 與 AVIF。
 func SniffUndecodable(data []byte) Format {
 	if len(data) < 16 || !bytes.Equal(data[4:8], []byte("ftyp")) {
 		return ""
 	}
 
-	// ftyp box：major brand 之後是 4 位元組的 minor version，再來是相容品牌清單。
 	size := int(data[0])<<24 | int(data[1])<<16 | int(data[2])<<8 | int(data[3])
 	if size < 16 || size > len(data) {
 		size = len(data)
