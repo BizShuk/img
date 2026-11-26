@@ -139,3 +139,30 @@ func TestRunRuleArchiveDirMovesOriginal(t *testing.T) {
 		t.Errorf("source should exist in archiveDir: %v", err)
 	}
 }
+
+func TestRunRuleExistingOutputRemovesOriginalOnRerun(t *testing.T) {
+	srcDir := t.TempDir()
+	outDir := t.TempDir()
+	src := seed(t, srcDir, "a.png", FORMAT_PNG, 200, 200, true)
+
+	rule := RuleSpec{
+		Name:           "rerun",
+		SourceDir:      srcDir,
+		Pattern:        "*.png",
+		OutputDir:      outDir,
+		RetainOriginal: true,
+		Request:        ConvertRequest{Target: FORMAT_WEBP, Resize: ResizeSpec{Mode: MODE_FIT}},
+	}
+	if s := RunRule(rule, RunOptions{}); s.Converted != 1 {
+		t.Fatalf("first run: %+v", s)
+	}
+
+	rule.RetainOriginal = false
+	s := RunRule(rule, RunOptions{})
+	if s.Skipped != 1 || s.Failed != 0 {
+		t.Fatalf("rerun: %+v", s)
+	}
+	if _, err := os.Stat(src); !os.IsNotExist(err) {
+		t.Errorf("original should be removed when output already exists and retain_original=false")
+	}
+}

@@ -103,6 +103,7 @@ func RunRule(rule RuleSpec, opts RunOptions) RuleSummary {
 		if !req.Overwrite {
 			if _, err := os.Stat(dest); err == nil {
 				summary.Skipped++
+				reconcileExistingOutput(rule, opts, &summary, src, dest, info, req.Target)
 				continue
 			}
 		}
@@ -306,6 +307,47 @@ func resolveRuleDest(rule RuleSpec, src string) string {
 		}
 	}
 	return filepath.Join(rule.OutputDir, replaceExt(filepath.Base(src), rule.Request.Target.Ext()))
+}
+
+// reconcileExistingOutput 在輸出檔已存在 (先前執行產生) 時, 依 retain_original=false 處置原檔.
+// 僅當既有輸出可解碼且格式符合目標時才動原檔, 避免把無關或損毀的同名檔當成成品.
+func reconcileExistingOutput(rule RuleSpec, opts RunOptions, summary *RuleSummary, src, dest string, info Info, target Format) {
+	if rule.RetainOriginal {
+		return
+	}
+	out, err := Inspect(dest)
+	if err != nil || !out.Decodable || out.Format != target {
+		return
+	}
+	entry := AuditEntry{
+		Rule:         rule.Name,
+		SourcePath:   src,
+		DestPath:     dest,
+		SourceFormat: string(info.Format),
+		DestFormat:   string(out.Format),
+		SourceBytes:  info.Bytes,
+		DestBytes:    out.Bytes,
+		SourceWidth:  info.Width,
+		SourceHeight: info.Height,
+		DestWidth:    out.Width,
+		DestHeight:   out.Height,
+	}
+	if opts.DryRun {
+		entry.OriginalAction = plannedOriginalAction(rule, src, dest)
+		entry.Status = "dry_run"
+		logAudit(opts.Audit, entry)
+		return
+	}
+	action, retained, err := handleOriginal(rule, src, dest)
+	entry.OriginalAction, entry.OriginalRetained = action, retained
+	entry.Status = "existing_output"
+	if err != nil {
+		summary.Failed++
+		summary.Errors = append(summary.Errors, fmt.Sprintf("%s: handle original: %v", src, err))
+		entry.OriginalAction, entry.OriginalRetained = "retained", true
+		entry.Status, entry.Error = "failed", err.Error()
+	}
+	logAudit(opts.Audit, entry)
 }
 
 func plannedOriginalAction(rule RuleSpec, src, dest string) string {
