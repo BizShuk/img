@@ -8,14 +8,15 @@
 img/
 ├── main.go                              # config.Default() -> defer svc.ShutdownVips() -> cmd.Execute()
 ├── cmd/                                 # cobra 命令層：旗標解析、設定讀取、輸出排版
-│   ├── root.go                          # RootCmd，掛載 gosdk ConfigCmd、AnalyzeCmd、ConvertCmd、RunCmd
+│   ├── root.go                          # RootCmd，掛載 gosdk ConfigCmd、AnalyzeCmd、ConvertCmd、RunCmd、GenerateCmd
 │   ├── analyze.go                       # analyze 子命令
 │   ├── convert.go                       # convert 子命令
+│   ├── generate.go                      # generate 子命令（MiniMax 影像生成與編輯）
 │   ├── run.go                           # run 子命令（讀 rules[] 交給 svc.RunRules）
 │   └── format.go                        # humanBytes / humanCount
 ├── config/
 │   ├── config.go                        # gosdk config.Default、LogsDir()、slog 初始化
-│   └── example/settings.example.json    # `img config default` 的 seed
+│   └── example/                         # settings.example.json 與 .env.example（`config default` 的 seed）
 ├── model/
 │   └── rule.go                          # Rule / ResizeRule / FormatRule 設定模型與驗證
 ├── svc/                                 # 領域邏輯，不 import cobra 或 viper

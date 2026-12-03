@@ -18,7 +18,7 @@
 | `tiff` / `tif` | ✅ | ✅ | 支援 Deflate / lossless 編碼 |
 | `gif` | ✅ | — | 含動畫；轉成 `webp` 時整段動畫都會保留 |
 
-## 三個子命令 (Commands)
+## 四個子命令 (Commands)
 
 ### `img analyze` — 檢視影像屬性
 
@@ -51,6 +51,17 @@ img run --rule heic-4k-webp     # 僅執行指定規則
 
 每筆處理結果會以 JSONL 寫入 `~/.config/img/logs/convert-YYYY-MM-DD.jsonl`，記錄來源與目的路徑、格式、大小、尺寸與原檔處置 (`original_retained` / `original_action`)，並依 `log_retention_days`（預設 `30` 天）自動輪替清理過期紀錄。
 
+### `img generate` — MiniMax 影像生成與參考圖編輯
+
+讀取 `MINIMAX_API_KEY`（`~/.config/img/.env` 或環境變數），呼叫 MiniMax Image API 生成新影像；未帶 `--attach` 時呼叫 `/v1/images/generations`，帶 1–16 張 `--attach` 時呼叫 `/v1/images/edits`（支援本地檔案、URL、data URI 與 `mm_file://`）：
+
+```bash
+img generate --prompt "Sunset over Taipei 101"
+img generate -p "Combine the character with the cyberpunk street" --attach char.png --attach bg.heic --aspect-ratio 16:9 -o out.png
+```
+
+支援選項包含 `--model`（預設 `MiniMax-H3-Image`）、`--n`（`1`）、`--size`（`auto`）、`--aspect-ratio`（`auto`）、`--area`（`4K`）、`--output-format`（`jpeg`）、`--response-format`（`url`）、`--stream`、`--disable-prompt-enhanced`、`--output` 與 `--overwrite`。
+
 ## 尺寸調整的三種語意 (Resize Semantics)
 
 只給 `width` 或 `height` 時依原比例算出另一邊。兩邊都給時由 `mode` 決定：
@@ -72,6 +83,8 @@ img run --rule heic-4k-webp     # 僅執行指定規則
 | `quality` | `82` | 預設有損壓縮品質 (1-100) |
 | `webp_method` | `4` | 預設 WebP 壓縮強度 (0-6) |
 | `resize_mode` | `fit` | 預設縮放模式 (`fit` / `cover` / `exact`) |
+| `minimax_image_base_url` | `https://api.minimax.io` | MiniMax Image API 位址 |
+| `minimax_image_model` | `MiniMax-H3-Image` | `img generate` 預設模型 |
 | `log_level` | `info` | slog 輸出等級 |
 | `log_format` | `text` | slog 格式 (`text` / `json`) |
 | `log_retention_days` | `30` | 轉檔紀錄保留天數 |

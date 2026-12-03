@@ -33,9 +33,13 @@ func TestMain(m *testing.M) {
 // 否則前一個測試設過的值會滲進來。
 func run(t *testing.T, sub *cobra.Command, args ...string) (string, error) {
 	t.Helper()
-	for _, c := range []*cobra.Command{AnalyzeCmd, ConvertCmd, RunCmd} {
+	for _, c := range []*cobra.Command{AnalyzeCmd, ConvertCmd, RunCmd, GenerateCmd} {
 		c.Flags().VisitAll(func(f *pflag.Flag) {
-			_ = f.Value.Set(f.DefValue)
+			if sv, ok := f.Value.(pflag.SliceValue); ok {
+				_ = sv.Replace(nil)
+			} else {
+				_ = f.Value.Set(f.DefValue)
+			}
 			f.Changed = false
 		})
 	}

@@ -2,6 +2,8 @@
   "quality": 82,
   "webp_method": 4,
   "resize_mode": "fit",
+  "minimax_image_base_url": "https://api.minimax.io",
+  "minimax_image_model": "MiniMax-H3-Image",
   "log_level": "info",
   "log_format": "text",
   "log_retention_days": 30,

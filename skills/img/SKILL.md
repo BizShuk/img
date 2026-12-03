@@ -1,6 +1,6 @@
 ---
 name: img
-description: Use when converting images between heic, webp, jpg, png, avif and tiff, configuring folder/pattern batch conversion rules (`img run`), resizing or shrinking images for 4K/HiDPI displays, checking 30-day conversion logs, or inspecting image metadata and dimensions with `img`. Triggers on "convert this to webp", "convert heic", "shrink these images", "what size is this image", "strip GPS from these photos", "img run", "把圖轉成 webp", "HEIC 轉檔", "批次縮圖", "這張圖多大", "清掉照片的定位資訊".
+description: Use when converting images between heic, webp, jpg, png, avif and tiff, generating or editing images via MiniMax (`img generate`), configuring folder/pattern batch conversion rules (`img run`), resizing or shrinking images for 4K/HiDPI displays, checking 30-day conversion logs, or inspecting image metadata and dimensions with `img`. Triggers on "convert this to webp", "convert heic", "shrink these images", "what size is this image", "strip GPS from these photos", "img run", "img generate", "generate image with minimax", "把圖轉成 webp", "HEIC 轉檔", "批次縮圖", "這張圖多大", "清掉照片的定位資訊", "用 minimax 生圖".
 metadata:
     source: https://github.com/BizShuk/img
 ---
@@ -9,8 +9,8 @@ metadata:
 
 ## Overview
 
-`img` 是單一執行檔的圖片工具（基於 `libvips` / `cshum/vipsgen`），提供三個子命令：
-`analyze` 讀取檔頭回報影像屬性，`convert` 進行單次或目錄轉檔與縮放，`run` 依 `~/.config/img/settings.json` 中的 `rules[]` 執行批次轉檔並寫入每日輪替的轉檔路徑紀錄（最多保留 30 天）。
+`img` 是單一執行檔的圖片工具（基於 `libvips` / `cshum/vipsgen`），提供四個子命令：
+`analyze` 讀取檔頭回報影像屬性，`convert` 進行單次或目錄轉檔與縮放，`run` 依 `~/.config/img/settings.json` 中的 `rules[]` 執行批次轉檔並寫入每日輪替的轉檔路徑紀錄（最多保留 30 天），`generate` 透過 MiniMax Image API 進行文字生圖與多圖參考編輯。
 
 ## Precondition
 
@@ -137,8 +137,37 @@ img run --rule heic-4k-webp   # 只跑指定規則
 - **保留原檔 (`retain_original`)**：預設 `true`。設為 `false` 時，僅在轉檔成功並原子寫入後才刪除原檔（若同時設定 `archive_dir`，則改為搬移至封存目錄）；失敗或 `--dry-run` 絕不動原檔。
 - **30 天日期輪替轉換日誌**：每次 `run`（與 `convert`）會將處理的檔案路徑、格式、前後大小與原檔處置寫入 `~/.config/img/logs/convert-YYYY-MM-DD.jsonl`，並自動清理超過 `log_retention_days`（預設 `30` 天）的舊檔。
 
+### `img generate` — MiniMax 影像生成與編輯
+
+```bash
+img generate --prompt "<text>" [flags]
+img generate -p "Combine image 1 and image 2" --attach a.png --attach b.heic -o out.png --json
+```
+
+未附帶 `--attach` 時呼叫 `/v1/images/generations`；附帶 1–16 張 `--attach` 時呼叫 `/v1/images/edits`（本地檔案自動轉為 data URI，HEIC/AVIF/TIFF/GIF 會先轉為 PNG；也支援 `http(s)://`、`data:`、`mm_file://`）。API 金鑰預設讀取 `MINIMAX_API_KEY`（`~/.config/img/.env` 或環境變數）。
+
+| Flag | 預設 | 有效值 / 說明 |
+| :--- | :--- | :--- |
+| `-p, --prompt` | (必填) | 生圖或編輯提示詞 |
+| `-a, --attach` | `nil` | 參考圖路徑或 URL，可重複指定 1–16 張 |
+| `-m, --model` | `MiniMax-H3-Image` | `MiniMax-H3-Image`、`MiniMax-H3-Image-Highspeed`（可由 `minimax_image_model` 覆寫） |
+| `-n, --n` | `1` | 單次生成張數 (`1 - 10`) |
+| `--size` | `auto` | `auto` 或 `WIDTHxHEIGHT`（與 `--aspect-ratio` / `--area` 互斥） |
+| `--aspect-ratio` | `auto` | `auto` 或 `X:Y`（`1:3`–`3:1`，如 `16:9`、`3:4`） |
+| `--area` | `4K` | 解析度等級：`1K`、`2K`、`4K` |
+| `-f, --output-format` | `jpeg` | `jpeg`、`jpg`、`png`、`webp`（未指定且 `-o` 為檔案時依副檔名自動推斷） |
+| `--response-format` | `url` | `url` 或 `b64_json` |
+| `--stream` | `false` | 啟用 SSE 串流接收（不可與 `--response-format b64_json` 併用） |
+| `--disable-prompt-enhanced` | `false` | 停用提示詞強化（僅文字生圖可用，且需明確指定 `--size` 或 `--aspect-ratio`） |
+| `-o, --output` | `""` | 單檔路徑（`n=1`）或輸出目錄（預設 `.`，自動命名 `gen-YYYYMMDD-HHMMSS.<ext>`） |
+| `--overwrite` | `false` | 允許覆寫既有輸出檔 |
+| `--base-url` | `https://api.minimax.io` | MiniMax API base URL（可由 `minimax_image_base_url` 覆寫） |
+| `--api-key` | `""` | 覆寫 `MINIMAX_API_KEY` |
+| `--json` | `false` | 輸出結構化 JSON 報告（`endpoint`, `model`, `request_id`, `usage`, `images[]`） |
+
 ## Guardrails
 
 - 預設**不覆寫**既有目標檔且**保留原檔**；未經使用者明確要求，不要在腳本或指令擅自加 `--overwrite` 或 `--delete-original`。
 - 公開發佈或分享照片前，提醒或啟用 `--strip-exif` / `strip_metadata: true` 以移除 GPS 座標。
 - `frames > 1` 來源轉為非 `webp` 格式會壓成第一格並輸出警告，須向使用者說明。
+- `img generate` 使用 `--size WIDTHxHEIGHT` 時不可同時指定 `--aspect-ratio` 或 `--area`；`--stream` 不可與 `--response-format b64_json` 併用。
