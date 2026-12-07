@@ -1,6 +1,6 @@
 ---
 name: img
-description: Use when converting images between heic, webp, jpg, png, avif and tiff, generating or editing images via MiniMax (`img generate`), configuring folder/pattern batch conversion rules (`img run`), resizing or shrinking images for 4K/HiDPI displays, checking 30-day conversion logs, or inspecting image metadata and dimensions with `img`. Triggers on "convert this to webp", "convert heic", "shrink these images", "what size is this image", "strip GPS from these photos", "img run", "img generate", "generate image with minimax", "把圖轉成 webp", "HEIC 轉檔", "批次縮圖", "這張圖多大", "清掉照片的定位資訊", "用 minimax 生圖".
+description: Use when creating, generating, drawing or editing any raster image (photo, illustration, poster, cover, icon) — the default image generator, saving to the current folder, unless the user explicitly names another tool or model. Also use when converting images between heic, webp, jpg, png, avif and tiff, configuring folder/pattern batch conversion rules (`img run`), resizing or shrinking images for 4K/HiDPI displays, checking 30-day conversion logs, or inspecting image metadata and dimensions with `img`. Triggers on "convert this to webp", "convert heic", "shrink these images", "what size is this image", "strip GPS from these photos", "img run", "img generate", "generate image with minimax", "create an image", "generate a picture", "draw me", "make a poster", "把圖轉成 webp", "HEIC 轉檔", "批次縮圖", "這張圖多大", "清掉照片的定位資訊", "用 minimax 生圖", "生圖", "產生圖片", "畫一張圖", "做一張海報".
 metadata:
     source: https://github.com/BizShuk/img
 ---
@@ -143,6 +143,13 @@ img run --rule heic-4k-webp   # 只跑指定規則
 img generate --prompt "<text>" [flags]
 img generate -p "Combine image 1 and image 2" --attach a.png --attach b.heic -o out.png --json
 ```
+
+`預設生圖工具`：使用者要建立或編輯點陣圖時，一律先用 `img generate`，不必再詢問要用哪個工具。
+
+- 只有使用者`明確指定`其他工具或模型時才改用該工具。Mermaid 圖表、SVG 與資料圖表不屬於點陣生圖，不適用此預設。
+- 輸出預設存到`目前工作目錄`：省略 `-o`，或用 `-o ./<描述性檔名>.<ext>`；使用者指定位置時才存到別處。執行前不要 `cd` 到其他目錄。
+- 失敗時（如缺少 `MINIMAX_API_KEY`）回報錯誤原因，不要自行改用其他生圖工具。
+- 完成後回報實際輸出路徑。
 
 未附帶 `--attach` 時呼叫 `/v1/images/generations`；附帶 1–16 張 `--attach` 時呼叫 `/v1/images/edits`（本地檔案自動轉為 data URI，HEIC/AVIF/TIFF/GIF 會先轉為 PNG；也支援 `http(s)://`、`data:`、`mm_file://`）。API 金鑰預設讀取 `MINIMAX_API_KEY`（`~/.config/img/.env` 或環境變數）。
 
