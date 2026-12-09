@@ -21,7 +21,7 @@ var AnalyzeCmd = &cobra.Command{
 
 格式以 magic bytes / 容器標頭判定；副檔名與實際內容不符時會標示 mismatch。
 支援 jpg / png / webp / gif / tiff / heic / avif；僅含 ftyp 標頭而無像素的 stub
-會標示 decodable=false。--json 供腳本與 AI 消費。`,
+會標示 decodable=false。亮度與主色要解碼像素，請用 content。--json 供腳本與 AI 消費。`,
 	Args: cobra.MinimumNArgs(1),
 	RunE: func(c *cobra.Command, args []string) error {
 		infos, errs := svc.InspectAll(args)

@@ -9,8 +9,8 @@ metadata:
 
 ## Overview
 
-`img` 是單一執行檔的圖片工具（基於 `libvips` / `cshum/vipsgen`），提供四個子命令：
-`analyze` 讀取檔頭回報影像屬性，`convert` 進行單次或目錄轉檔與縮放，`run` 依 `~/.config/img/settings.json` 中的 `rules[]` 執行批次轉檔並寫入每日輪替的轉檔路徑紀錄（最多保留 30 天），`generate` 透過 MiniMax Image API 進行文字生圖與多圖參考編輯。
+`img` 是單一執行檔的圖片工具（基於 `libvips` / `cshum/vipsgen`），提供五個子命令：
+`analyze` 讀取檔頭回報影像屬性，`content` 解碼像素回報平均亮度與主色，`convert` 進行單次或目錄轉檔與縮放，`run` 依 `~/.config/img/settings.json` 中的 `rules[]` 執行批次轉檔並寫入每日輪替的轉檔路徑紀錄（最多保留 30 天），`generate` 透過 MiniMax Image API 進行文字生圖與多圖參考編輯。
 
 ## Precondition
 
@@ -42,7 +42,7 @@ command -v img || (cd ~/projects/tools/img && npm run install)
 
 | 參數 (`convert` flag / `rule.format_options`) | 適用目標格式 | 有效範圍 | 預設 | 說明 |
 | :--- | :--- | :--- | :--- | :--- |
-| `quality` / `-q, --quality` | `webp`, `jpg`, `heic`, `avif`, `tiff` | `1 - 100` | `82` | 有損壓縮品質（`webp` 在 `lossless` 時忽略；`png` 不適用） |
+| `quality` / `-q, --quality` | `webp`, `jpg`, `heic`, `avif`, `tiff` | `1 - 100` | `82` | 有損壓縮品質（`webp` 在 `lossless` 時忽略）。目標為 `png` 時若帶了 `-q`，`convert` 拒絕並結束 |
 | `lossless` / `--lossless` | `webp`, `heic`, `avif`, `tiff` | `true` / `false` | `false` | 無損編碼；不可用於 `jpg` / `png`（會直接報錯） |
 | `effort` / `--method` | `webp` / `heic`, `avif` | `webp`: `0 - 6`<br>`heic`/`avif`: `0 - 9` | `4` | CPU 壓縮強度；數值越高檔案越小、耗時越長 |
 | `compression` | `png` | `0 - 9` | `6` | zlib 無損壓縮等級（0 不壓縮最快、9 最小） |
@@ -113,7 +113,15 @@ command -v img || (cd ~/projects/tools/img && npm run install)
 img analyze <path>... [--json]
 ```
 
-一律加 `--json` 取得結構化輸出（`format`, `decodable`, `width`, `height`, `pixels`, `ratio`, `color_model`, `bit_depth`, `has_alpha`, `orientation`, `frames`, `bytes`, `mismatch`）。
+一律加 `--json` 取得結構化輸出（`format`, `decodable`, `width`, `height`, `pixels`, `ratio`, `color_model`, `bit_depth`, `has_alpha`, `orientation`, `frames`, `bytes`, `mismatch`）。只讀檔頭。亮度與主色用 `content`。
+
+### `img content`
+
+```bash
+img content <path>... [--colors N] [--json]
+```
+
+解碼像素。`--json` 欄位：`format`, `width`, `height`, `frames`, `brightness`（`0`-`1`）, `colors[]`（`hex`, `r`, `g`, `b`, `share`）。`--colors` 預設 `5`，範圍 `1`-`12`。長邊超過 `64` px 時格點取樣。動畫只解第一格。完全透明的像素不計入。
 
 ### `img convert`
 
@@ -177,4 +185,5 @@ img generate -p "Combine image 1 and image 2" --attach a.png --attach b.heic -o 
 - 預設**不覆寫**既有目標檔且**保留原檔**；未經使用者明確要求，不要在腳本或指令擅自加 `--overwrite` 或 `--delete-original`。
 - 公開發佈或分享照片前，提醒或啟用 `--strip-exif` / `strip_metadata: true` 以移除 GPS 座標。
 - `frames > 1` 來源轉為非 `webp` 格式會壓成第一格並輸出警告，須向使用者說明。
+- `convert -f png` 不可加 `-q` / `--quality`。帶了會拒絕並結束，不會轉檔。PNG 壓縮用規則的 `format_options.compression`（`0`-`9`，預設 `6`）。
 - `img generate` 使用 `--size WIDTHxHEIGHT` 時不可同時指定 `--aspect-ratio` 或 `--area`；`--stream` 不可與 `--response-format b64_json` 併用。

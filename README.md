@@ -1,6 +1,6 @@
 # img — 圖片格式轉換、規則批次處理與檢視 CLI
 
-`img` 基於 `libvips` (`cshum/vipsgen`)，在 `heic` / `avif` / `webp` / `jpg` / `png` / `tiff` 之間轉換影像並調整尺寸，支援透過 `settings.json` 的 `rules[]` 進行資料夾與格式/大小篩選的自動化批次轉檔（含每日輪替 30 天的轉換紀錄），也可快速檢視影像檔頭屬性。
+`img` 基於 `libvips` (`cshum/vipsgen`)，在 `heic` / `avif` / `webp` / `jpg` / `png` / `tiff` 之間轉換影像並調整尺寸，支援透過 `settings.json` 的 `rules[]` 進行資料夾與格式/大小篩選的自動化批次轉檔（含每日輪替 30 天的轉換紀錄），也可檢視影像檔頭，或解碼像素回報亮度與主色。
 
 ## 為什麼存在 (Why)
 
@@ -18,7 +18,7 @@
 | `tiff` / `tif` | ✅ | ✅ | 支援 Deflate / lossless 編碼 |
 | `gif` | ✅ | — | 含動畫；轉成 `webp` 時整段動畫都會保留 |
 
-## 四個子命令 (Commands)
+## 五個子命令 (Commands)
 
 ### `img analyze` — 檢視影像屬性
 
@@ -27,7 +27,16 @@ img analyze photo.heic
 img analyze ./pics/*.png --json
 ```
 
-回報：格式（由實際內容判定，副檔名不符時標示 `mismatch`）、寬 x 高、總像素數、長寬比、color model、位元深度、透明通道、EXIF orientation、動畫張數與檔案大小。
+回報：格式（由實際內容判定，副檔名不符時標示 `mismatch`）、寬 x 高、總像素數、長寬比、color model、位元深度、透明通道、EXIF orientation、動畫張數與檔案大小。只讀檔頭，不解碼像素。
+
+### `img content` — 解碼像素，回報亮度與主色
+
+```bash
+img content photo.jpg
+img content ./pics/*.png --colors 3 --json
+```
+
+解碼後回報平均亮度（`0` 到 `1`，Rec. 709）與主色（`#rrggbb` 與占比）。長邊超過 64 px 時以格點取樣。動畫只解第一格。完全透明的像素不計入。
 
 ### `img convert` — 單次或目錄轉檔
 
@@ -37,6 +46,8 @@ img convert ./pics -f webp -w 3840 -H 2160 -o out/  # 批次縮圖至 4K 框內
 img convert hero.png -f webp --lossless -o hero.webp
 img convert photo.heic -f jpg --delete-original     # 轉檔成功後刪除原檔
 ```
+
+`-q` / `--quality` 只適用 `webp`、`jpg`、`heic`、`avif`、`tiff`。目標是 `png` 時若帶了 `-q`，命令會拒絕並結束；PNG 使用 compression `0-9`（預設 `6`，由規則的 `format_options.compression` 設定）。未帶 `-q` 的 PNG 轉檔仍使用該預設。
 
 ### `img run` — 規則驅動批次轉檔
 
@@ -80,7 +91,7 @@ img generate -p "Combine the character with the cyberpunk street" --attach char.
 
 | 鍵 | 預設 | 作用 |
 | :--- | :--- | :--- |
-| `quality` | `82` | 預設有損壓縮品質 (1-100) |
+| `quality` | `82` | 預設有損壓縮品質 (1-100)；不適用 `png` |
 | `webp_method` | `4` | 預設 WebP 壓縮強度 (0-6) |
 | `resize_mode` | `fit` | 預設縮放模式 (`fit` / `cover` / `exact`) |
 | `minimax_image_base_url` | `https://api.minimax.io` | MiniMax Image API 位址 |

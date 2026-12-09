@@ -25,6 +25,8 @@
 | `alpha` | 透明通道。轉 JPEG 時會先壓到白底 |
 | `orientation` | EXIF tag `0x0112`，值 1-8。1 為正立，5-8 會交換長寬。`0` 表示檔案未帶此資訊 |
 | `frames` | 動畫張數。靜態圖為 `1` |
+| `brightness` | 解碼像素的 Rec. 709 相對亮度平均值，範圍 `0` 到 `1`。完全透明的像素不計入。由 `content` 回報，`analyze` 不算 |
+| `dominant color` | 解碼後取樣像素量化出的主色，以 `#rrggbb` 與占比表示。由 `content` 回報 |
 
 ## 尺寸調整 (Resize)
 

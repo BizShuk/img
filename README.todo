@@ -4,15 +4,8 @@
 
 ## 影像分析與轉檔 (Features)
 
-- [ ] [P1] [feature] `analyze` 目前只讀檔頭。若要判讀「圖片內容」（dominant colors、平均亮度），需要另開一個明確會解碼的子命令，不要加進 `analyze`。
-- [ ] [P2] [feature] `gif` 目前僅支援作為來源。若需輸出為動畫 GIF，再評估是否開放 `vips.GifsaveBuffer` 並提供調色盤參數。
+- [x] [P1] [feature] `analyze` 目前只讀檔頭。若要判讀「圖片內容」（dominant colors、平均亮度），需要另開一個明確會解碼的子命令，不要加進 `analyze`。已由 `img content` 提供。
 
 ## Architecture
 
-- [ ] [P1] [chore] `--quality` 對 PNG 無效（PNG 改用 compression 0-9）。目前在 `convert` 仍接受 `-q`，應考慮明確拒絕或改提示 `--compression`。
-
-## Archive
-
-- [x] `heic` 與 `avif` 讀寫解碼與編碼支援（改用 `github.com/cshum/vipsgen/v2/vips` + `libvips` 8.18）
-- [x] `tiff` 寫入支援與 ICC 色彩描述檔保留（`libvips` `KeepAll` / `KeepIcc`）
-- [x] 規則驅動 `img run`（folder / pattern / from_types / min_bytes / min_width / min_height / retain_original / 30 天日期輪替日誌）
+- [x] [P1] [chore] `--quality` 對 PNG 無效（PNG 改用 compression 0-9）。`convert -f png -q` 會拒絕並結束；未帶 `-q` 的 PNG 轉檔仍用預設 compression `6`。

@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 // 否則前一個測試設過的值會滲進來。
 func run(t *testing.T, sub *cobra.Command, args ...string) (string, error) {
 	t.Helper()
-	for _, c := range []*cobra.Command{AnalyzeCmd, ConvertCmd, RunCmd, GenerateCmd} {
+	for _, c := range []*cobra.Command{AnalyzeCmd, ContentCmd, ConvertCmd, RunCmd, GenerateCmd} {
 		c.Flags().VisitAll(func(f *pflag.Flag) {
 			if sv, ok := f.Value.(pflag.SliceValue); ok {
 				_ = sv.Replace(nil)
@@ -132,6 +132,57 @@ func TestConvertWritesIntoADirectory(t *testing.T) {
 		if info.Width != 32 || info.Format != svc.FORMAT_WEBP {
 			t.Errorf("%s = %dx%d %s, want 32 wide webp", name, info.Width, info.Height, info.Format)
 		}
+	}
+}
+
+func TestContentJSONReportsBrightness(t *testing.T) {
+	dir := t.TempDir()
+	src := seedPNG(t, dir, "a.png", 8, 8)
+
+	out, err := run(t, ContentCmd, src, "--json", "--colors", "3")
+	if err != nil {
+		t.Fatalf("content: %v", err)
+	}
+	var reports []svc.ContentReport
+	if err := json.Unmarshal([]byte(out), &reports); err != nil {
+		t.Fatalf("output is not valid JSON: %v\n%s", err, out)
+	}
+	if len(reports) != 1 || reports[0].Width != 8 || len(reports[0].Colors) == 0 {
+		t.Fatalf("unexpected report: %+v", reports)
+	}
+	if reports[0].Brightness <= 0 || reports[0].Brightness > 1 {
+		t.Errorf("brightness %v is outside 0-1", reports[0].Brightness)
+	}
+}
+
+func TestAnalyzeDoesNotReportPixelContent(t *testing.T) {
+	dir := t.TempDir()
+	src := seedPNG(t, dir, "a.png", 8, 8)
+
+	out, err := run(t, AnalyzeCmd, src, "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "brightness") || strings.Contains(out, "\"colors\"") {
+		t.Fatalf("analyze should stay header-only:\n%s", out)
+	}
+}
+
+func TestConvertRejectsQualityForPNG(t *testing.T) {
+	dir := t.TempDir()
+	src := seedPNG(t, dir, "a.png", 16, 16)
+	dest := filepath.Join(dir, "out.png")
+
+	_, err := run(t, ConvertCmd, src, "-f", "png", "-q", "80", "-o", dest)
+	if err == nil || !strings.Contains(err.Error(), "--quality does not apply to png") {
+		t.Fatalf("expected png quality rejection, got %v", err)
+	}
+	if _, statErr := os.Stat(dest); !os.IsNotExist(statErr) {
+		t.Fatal("png convert with -q should not write an output")
+	}
+
+	if _, err := run(t, ConvertCmd, src, "-f", "png", "-o", dest); err != nil {
+		t.Fatalf("png convert without -q should still run: %v", err)
 	}
 }
 

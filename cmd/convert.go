@@ -109,7 +109,7 @@ func init() {
 	f.Float64Var(&convertScale, "scale", 0, "scale factor, e.g. 0.5 (cannot be combined with --width/--height)")
 	f.StringVar(&convertMode, "mode", "", "how to fit both dimensions: fit, cover or exact (default from settings)")
 	f.BoolVar(&convertUpscale, "upscale", false, "allow enlarging images smaller than the target")
-	f.IntVarP(&convertQuality, "quality", "q", 0, "encode quality 1-100 for lossy formats (default from settings)")
+	f.IntVarP(&convertQuality, "quality", "q", 0, "encode quality 1-100 for webp, jpg, heic, avif and tiff; rejected for png")
 	f.IntVar(&convertMethod, "method", 0, "compression effort (0-6 webp, 0-9 heic/avif; default from settings)")
 	f.BoolVar(&convertLossless, "lossless", false, "encode losslessly (webp, heic, avif, tiff), ignoring --quality")
 	f.BoolVar(&convertNoRotate, "no-auto-rotate", false, "keep the stored pixel orientation instead of applying EXIF rotation")
@@ -131,6 +131,9 @@ func buildConvertRequest(c *cobra.Command) (svc.ConvertRequest, error) {
 	}
 	if convertLossless && target != svc.FORMAT_WEBP && target != svc.FORMAT_HEIC && target != svc.FORMAT_AVIF && target != svc.FORMAT_TIFF {
 		return svc.ConvertRequest{}, fmt.Errorf("--lossless does not apply to %s", target)
+	}
+	if target == svc.FORMAT_PNG && c.Flags().Changed("quality") {
+		return svc.ConvertRequest{}, fmt.Errorf("--quality does not apply to png; png uses compression 0-9")
 	}
 
 	modeName := convertMode

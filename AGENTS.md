@@ -8,8 +8,9 @@
 img/
 ├── main.go                              # config.Default() -> defer svc.ShutdownVips() -> cmd.Execute()
 ├── cmd/                                 # cobra 命令層：旗標解析、設定讀取、輸出排版
-│   ├── root.go                          # RootCmd，掛載 gosdk ConfigCmd、AnalyzeCmd、ConvertCmd、RunCmd、GenerateCmd
-│   ├── analyze.go                       # analyze 子命令
+│   ├── root.go                          # RootCmd，掛載 gosdk ConfigCmd、AnalyzeCmd、ContentCmd、ConvertCmd、RunCmd、GenerateCmd
+│   ├── analyze.go                       # analyze 子命令（只讀檔頭）
+│   ├── content.go                       # content 子命令（解碼像素：亮度與主色）
 │   ├── convert.go                       # convert 子命令
 │   ├── generate.go                      # generate 子命令（MiniMax 影像生成與編輯）
 │   ├── run.go                           # run 子命令（讀 rules[] 交給 svc.RunRules）
@@ -27,7 +28,8 @@ img/
 │   ├── animation.go                     # GIF disposal 合成與 WebP 動畫讀寫
 │   ├── exif.go / exifembed.go / exifcompact.go # TIFF IFD 就地校正、JPEG APP1 精簡與容器嵌入
 │   ├── resize.go                        # ResizeSpec 幾何比例計算與驗證
-│   ├── analyze.go                       # Inspect 與 InspectAll
+│   ├── analyze.go                       # Inspect 與 InspectAll（檔頭）
+│   ├── content.go                       # Content 與 ContentAll（解碼後的亮度與主色）
 │   ├── convert.go                       # Convert / ConvertFile、原子寫入、輸入展開
 │   ├── runner.go                        # 規則掃描、篩選、retain_original / archive_dir 處置
 │   └── auditlog.go                      # 每日 convert-YYYY-MM-DD.jsonl 寫入與 30 天輪替清理
