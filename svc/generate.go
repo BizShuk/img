@@ -23,7 +23,7 @@ const (
 	DEFAULT_MINIMAX_N               = 1
 	DEFAULT_MINIMAX_SIZE            = "auto"
 	DEFAULT_MINIMAX_ASPECT_RATIO    = "auto"
-	DEFAULT_MINIMAX_AREA            = "4K"
+	DEFAULT_MINIMAX_AREA            = "1K"
 	DEFAULT_MINIMAX_OUTPUT_FORMAT   = "jpeg"
 	DEFAULT_MINIMAX_RESPONSE_FORMAT = "url"
 

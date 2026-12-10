@@ -129,7 +129,7 @@ func TestGenerateTextToImageURL(t *testing.T) {
 	if gotPath != "/v1/images/generations" {
 		t.Errorf("path = %q, want /v1/images/generations", gotPath)
 	}
-	if gotBody["model"] != DEFAULT_MINIMAX_MODEL || gotBody["aspect_ratio"] != "auto" || gotBody["area"] != "4K" {
+	if gotBody["model"] != DEFAULT_MINIMAX_MODEL || gotBody["aspect_ratio"] != "auto" || gotBody["area"] != "1K" {
 		t.Errorf("unexpected payload defaults: %+v", gotBody)
 	}
 	if _, hasSize := gotBody["size"]; hasSize {

@@ -169,7 +169,7 @@ img generate -p "Combine image 1 and image 2" --attach a.png --attach b.heic -o 
 | `-n, --n` | `1` | 單次生成張數 (`1 - 10`) |
 | `--size` | `auto` | `auto` 或 `WIDTHxHEIGHT`（與 `--aspect-ratio` / `--area` 互斥） |
 | `--aspect-ratio` | `auto` | `auto` 或 `X:Y`（`1:3`–`3:1`，如 `16:9`、`3:4`） |
-| `--area` | `4K` | 解析度等級：`1K`、`2K`、`4K` |
+| `--area` | `1K` | 解析度等級：`1K`、`2K`、`4K`；預設可用 settings `minimax_image_area` 改；長寬比維持 `auto` 依圖片內容決定 |
 | `-f, --output-format` | `jpeg` | `jpeg`、`jpg`、`png`、`webp`（未指定且 `-o` 為檔案時依副檔名自動推斷） |
 | `--response-format` | `url` | `url` 或 `b64_json` |
 | `--stream` | `false` | 啟用 SSE 串流接收（不可與 `--response-format b64_json` 併用） |

@@ -4,6 +4,8 @@
   "resize_mode": "fit",
   "minimax_image_base_url": "https://api.minimax.io",
   "minimax_image_model": "MiniMax-H3-Image",
+  "minimax_image_area": "1K",
+  "metric_url": "https://victoriametrics.local:8428/api/v1/write",
   "log_level": "info",
   "log_format": "text",
   "log_retention_days": 30,

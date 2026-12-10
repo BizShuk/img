@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,6 +57,12 @@ API 金鑰預設讀取 MINIMAX_API_KEY (可寫在 ~/.config/img/.env 或環境�
 		}
 
 		report, errs := svc.Generate(ctx, req)
+		if len(report.Images) > 0 {
+			metricURL := strings.TrimSpace(viper.GetString(config.KEY_METRIC_URL))
+			if err := svc.SendLLMTokenUsage(ctx, metricURL, report); err != nil {
+				slog.Warn("send llm token usage failed", "err", err, "metric_url", metricURL, "model", report.Model, "request_id", report.RequestID)
+			}
+		}
 
 		if len(report.Images) > 0 {
 			if genJSON {
@@ -83,7 +90,7 @@ func init() {
 	f.IntVarP(&genN, "n", "n", svc.DEFAULT_MINIMAX_N, "number of images to generate (1-10)")
 	f.StringVar(&genSize, "size", svc.DEFAULT_MINIMAX_SIZE, "output size: auto or WIDTHxHEIGHT (cannot combine with --aspect-ratio/--area)")
 	f.StringVar(&genAspectRatio, "aspect-ratio", svc.DEFAULT_MINIMAX_ASPECT_RATIO, "aspect ratio: auto or X:Y within 1:3..3:1 (e.g. 16:9, 3:4)")
-	f.StringVar(&genArea, "area", svc.DEFAULT_MINIMAX_AREA, "resolution tier when --size=auto: 1K, 2K or 4K")
+	f.StringVar(&genArea, "area", svc.DEFAULT_MINIMAX_AREA, "resolution tier when --size=auto: 1K, 2K or 4K (default from minimax_image_area); aspect ratio stays auto")
 	f.StringVarP(&genOutputFormat, "output-format", "f", svc.DEFAULT_MINIMAX_OUTPUT_FORMAT, "output image format: jpeg, jpg, png or webp")
 	f.StringVar(&genResponseFormat, "response-format", svc.DEFAULT_MINIMAX_RESPONSE_FORMAT, "API response payload format: url or b64_json")
 	f.BoolVar(&genStream, "stream", false, "stream partial results via SSE (requires --response-format url)")
@@ -124,6 +131,13 @@ func buildGenerateRequest(c *cobra.Command) svc.GenerateRequest {
 		}
 	}
 
+	area := genArea
+	if !f.Changed("area") {
+		if cfgArea := strings.TrimSpace(viper.GetString(config.KEY_MINIMAX_IMAGE_AREA)); cfgArea != "" {
+			area = cfgArea
+		}
+	}
+
 	outputFormat := genOutputFormat
 	if !f.Changed("output-format") && genOutput != "" {
 		if inferred := inferMinimaxOutputFormat(genOutput); inferred != "" {
@@ -140,7 +154,7 @@ func buildGenerateRequest(c *cobra.Command) svc.GenerateRequest {
 		N:                     genN,
 		Size:                  genSize,
 		AspectRatio:           genAspectRatio,
-		Area:                  genArea,
+		Area:                  area,
 		AreaExplicit:          f.Changed("area"),
 		OutputFormat:          outputFormat,
 		ResponseFormat:        genResponseFormat,

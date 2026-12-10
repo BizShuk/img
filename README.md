@@ -71,7 +71,7 @@ img generate --prompt "Sunset over Taipei 101"
 img generate -p "Combine the character with the cyberpunk street" --attach char.png --attach bg.heic --aspect-ratio 16:9 -o out.png
 ```
 
-支援選項包含 `--model`（預設 `MiniMax-H3-Image`）、`--n`（`1`）、`--size`（`auto`）、`--aspect-ratio`（`auto`）、`--area`（`4K`）、`--output-format`（`jpeg`）、`--response-format`（`url`）、`--stream`、`--disable-prompt-enhanced`、`--output` 與 `--overwrite`。
+支援選項包含 `--model`（預設 `MiniMax-H3-Image`）、`--n`（`1`）、`--size`（`auto`）、`--aspect-ratio`（`auto`）、`--area`（`1K`, 可用設定 `minimax_image_area` 改預設; 長寬比預設 `auto` 由內容決定）、`--output-format`（`jpeg`）、`--response-format`（`url`）、`--stream`、`--disable-prompt-enhanced`、`--output` 與 `--overwrite`。
 
 ## 尺寸調整的三種語意 (Resize Semantics)
 

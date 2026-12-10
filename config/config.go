@@ -33,6 +33,8 @@ const (
 	KEY_MINIMAX_API_KEY        = "minimax_api_key"
 	KEY_MINIMAX_IMAGE_BASE_URL = "minimax_image_base_url"
 	KEY_MINIMAX_IMAGE_MODEL    = "minimax_image_model"
+	KEY_MINIMAX_IMAGE_AREA     = "minimax_image_area"
+	KEY_METRIC_URL             = "metric_url"
 	KEY_LOG_LEVEL              = "log_level"
 	KEY_LOG_FORMAT             = "log_format"
 	KEY_LOG_RETENTION_DAYS     = "log_retention_days"
@@ -41,6 +43,8 @@ const (
 	DEFAULT_LOG_RETENTION_DAYS     = 30
 	DEFAULT_MINIMAX_IMAGE_BASE_URL = "https://api.minimax.io"
 	DEFAULT_MINIMAX_IMAGE_MODEL    = "MiniMax-H3-Image"
+	DEFAULT_MINIMAX_IMAGE_AREA     = "1K"
+	DEFAULT_METRIC_URL             = "https://victoriametrics.local:8428/api/v1/write"
 )
 
 // Default 載入設定並套用日誌等級。首次執行時 gosdk 會在
@@ -56,6 +60,8 @@ func Default() {
 	viper.SetDefault(KEY_RESIZE_MODE, "fit")
 	viper.SetDefault(KEY_MINIMAX_IMAGE_BASE_URL, DEFAULT_MINIMAX_IMAGE_BASE_URL)
 	viper.SetDefault(KEY_MINIMAX_IMAGE_MODEL, DEFAULT_MINIMAX_IMAGE_MODEL)
+	viper.SetDefault(KEY_MINIMAX_IMAGE_AREA, DEFAULT_MINIMAX_IMAGE_AREA)
+	viper.SetDefault(KEY_METRIC_URL, DEFAULT_METRIC_URL)
 	viper.SetDefault(KEY_LOG_LEVEL, "info")
 	viper.SetDefault(KEY_LOG_FORMAT, "text")
 	viper.SetDefault(KEY_LOG_RETENTION_DAYS, DEFAULT_LOG_RETENTION_DAYS)

@@ -62,7 +62,7 @@ func TestGenerateCommandJSONAndInferredFormat(t *testing.T) {
 	if gotReq["output_format"] != "png" {
 		t.Errorf("output_format = %v, want png inferred from -o", gotReq["output_format"])
 	}
-	if gotReq["model"] != svc.DEFAULT_MINIMAX_MODEL || gotReq["area"] != "4K" || gotReq["aspect_ratio"] != "auto" {
+	if gotReq["model"] != svc.DEFAULT_MINIMAX_MODEL || gotReq["area"] != "1K" || gotReq["aspect_ratio"] != "auto" {
 		t.Errorf("unexpected defaults: %+v", gotReq)
 	}
 
