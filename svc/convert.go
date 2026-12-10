@@ -14,6 +14,7 @@ import (
 // ConvertRequest 是一次 convert 執行的完整參數。
 type ConvertRequest struct {
 	Target     Format
+	Crop       CropSpec
 	Resize     ResizeSpec
 	Encode     EncodeOptions
 	AutoRotate bool
@@ -56,6 +57,14 @@ func Convert(inputs []string, req ConvertRequest) ([]Result, []error) {
 		return nil, errs
 	}
 
+	if req.Target == "" && req.Output != "" && !isDirTarget(req.Output) && len(sources) == 1 {
+		target, err := ParseTargetFormat(filepath.Ext(req.Output))
+		if err != nil {
+			return nil, append(errs, err)
+		}
+		req.Target = target
+	}
+
 	dests, err := resolveDests(sources, req)
 	if err != nil {
 		return nil, append(errs, err)
@@ -94,6 +103,13 @@ func ConvertFile(src, dest string, req ConvertRequest) (Result, error) {
 	sourceFormat, err := DetectFormat(data)
 	if err != nil {
 		return Result{}, err
+	}
+
+	if req.Target == "" {
+		if !sourceFormat.Encodable() {
+			return Result{}, fmt.Errorf("unsupported target format %q (specify -f to convert)", sourceFormat)
+		}
+		req.Target = sourceFormat
 	}
 
 	srcInfo, _ := Inspect(src)
@@ -285,16 +301,23 @@ func ExpandInputs(inputs []string) ([]string, []error) {
 func resolveDests(sources []string, req ConvertRequest) ([]string, error) {
 	dests := make([]string, len(sources))
 
+	extFor := func(src string) string {
+		if req.Target != "" {
+			return req.Target.Ext()
+		}
+		return filepath.Ext(src)
+	}
+
 	if req.Output == "" {
 		for i, src := range sources {
-			dests[i] = replaceExt(src, req.Target.Ext())
+			dests[i] = replaceExt(src, extFor(src))
 		}
 		return dests, nil
 	}
 
 	if isDirTarget(req.Output) {
 		for i, src := range sources {
-			dests[i] = filepath.Join(req.Output, replaceExt(filepath.Base(src), req.Target.Ext()))
+			dests[i] = filepath.Join(req.Output, replaceExt(filepath.Base(src), extFor(src)))
 		}
 		return dests, nil
 	}

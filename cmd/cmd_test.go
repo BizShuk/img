@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 // 否則前一個測試設過的值會滲進來。
 func run(t *testing.T, sub *cobra.Command, args ...string) (string, error) {
 	t.Helper()
-	for _, c := range []*cobra.Command{AnalyzeCmd, ContentCmd, ConvertCmd, RunCmd, GenerateCmd} {
+	for _, c := range []*cobra.Command{AnalyzeCmd, ContentCmd, ConvertCmd, CropCmd, RunCmd, GenerateCmd} {
 		c.Flags().VisitAll(func(f *pflag.Flag) {
 			if sv, ok := f.Value.(pflag.SliceValue); ok {
 				_ = sv.Replace(nil)
@@ -370,4 +370,58 @@ func seedAnimatedGIF(t *testing.T) []byte {
 		t.Fatalf("encode gif: %v", err)
 	}
 	return buf.Bytes()
+}
+
+func TestCropRequiresWidthAndHeight(t *testing.T) {
+	dir := t.TempDir()
+	src := seedPNG(t, dir, "a.png", 64, 48)
+
+	if _, err := run(t, CropCmd, src, "-w", "10"); err == nil {
+		t.Error("crop should fail when --height is missing")
+	}
+	if _, err := run(t, CropCmd, src, "-H", "10"); err == nil {
+		t.Error("crop should fail when --width is missing")
+	}
+}
+
+func TestCropWritesRegionAndJSON(t *testing.T) {
+	dir := t.TempDir()
+	src := seedPNG(t, dir, "a.png", 64, 48)
+	dest := filepath.Join(dir, "cropped.webp")
+
+	out, err := run(t, CropCmd, src, "--x", "10", "--y", "8", "-w", "32", "-H", "24", "-o", dest, "--json")
+	if err != nil {
+		t.Fatalf("crop: %v", err)
+	}
+
+	var results []svc.Result
+	if err := json.Unmarshal([]byte(out), &results); err != nil {
+		t.Fatalf("invalid json: %v\n%s", err, out)
+	}
+	if len(results) != 1 {
+		t.Fatalf("got %d results, want 1", len(results))
+	}
+	if results[0].Width != 32 || results[0].Height != 24 || results[0].Format != svc.FORMAT_WEBP {
+		t.Errorf("unexpected crop result: %+v", results[0])
+	}
+}
+
+func TestCropInPlaceRequiresOverwrite(t *testing.T) {
+	dir := t.TempDir()
+	src := seedPNG(t, dir, "a.png", 64, 48)
+
+	if _, err := run(t, CropCmd, src, "-w", "16", "-H", "16"); err == nil {
+		t.Error("in-place crop without --overwrite should fail")
+	}
+	if _, err := run(t, CropCmd, src, "-w", "16", "-H", "16", "--overwrite"); err != nil {
+		t.Fatalf("in-place crop with --overwrite failed: %v", err)
+	}
+
+	info, err := svc.Inspect(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Width != 16 || info.Height != 16 {
+		t.Errorf("in-place cropped dimensions = %dx%d, want 16x16", info.Width, info.Height)
+	}
 }

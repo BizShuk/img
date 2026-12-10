@@ -18,7 +18,7 @@
 | `tiff` / `tif` | ✅ | ✅ | 支援 Deflate / lossless 編碼 |
 | `gif` | ✅ | — | 含動畫；轉成 `webp` 時整段動畫都會保留 |
 
-## 五個子命令 (Commands)
+## 六個子命令 (Commands)
 
 ### `img analyze` — 檢視影像屬性
 
@@ -48,6 +48,16 @@ img convert photo.heic -f jpg --delete-original     # 轉檔成功後刪除原�
 ```
 
 `-q` / `--quality` 只適用 `webp`、`jpg`、`heic`、`avif`、`tiff`。目標是 `png` 時若帶了 `-q`，命令會拒絕並結束；PNG 使用 compression `0-9`（預設 `6`，由規則的 `format_options.compression` 設定）。未帶 `-q` 的 PNG 轉檔仍使用該預設。
+
+### `img crop` — 矩形區域裁切
+
+```bash
+img crop photo.jpg --x 100 --y 50 -w 800 -H 600 -o cropped.jpg
+img crop ./pics -w 512 -H 512 -f webp -o out/
+img crop photo.png -w 256 -H 256 --overwrite
+```
+
+依 `--x`、`--y`（預設 `0`）與 `-w` / `--width`、`-H` / `--height`（必填）裁切指定矩形區域，並支援 `-f`、`-o`、`-q`、`--lossless`、`--no-auto-rotate`、`--strip-exif`、`--first-frame`、`--overwrite`、`--delete-original` 與 `--json`。未指定 `-f` 時沿用來源格式（或依單一輸出檔 `-o` 副檔名推斷）。
 
 ### `img run` — 規則驅動批次轉檔
 

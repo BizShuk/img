@@ -182,6 +182,9 @@ func vipsConvertWithLibvips(data []byte, sourceFormat Format, meta headerMeta, r
 				return nil, 0, 0, 0, 0, fmt.Errorf("vips autorot: %w", err)
 			}
 		}
+		if err := vipsCropSingleFrame(img, req.Crop); err != nil {
+			return nil, 0, 0, 0, 0, err
+		}
 		if err := vipsResizeSingleFrame(img, req.Resize); err != nil {
 			return nil, 0, 0, 0, 0, err
 		}
@@ -189,7 +192,7 @@ func vipsConvertWithLibvips(data []byte, sourceFormat Format, meta headerMeta, r
 		outH = img.Height()
 		outFrames = 1
 	} else {
-		if err := vipsTransformMultiPage(img, req.Resize); err != nil {
+		if err := vipsTransformMultiPage(img, req.Resize, req.Crop); err != nil {
 			return nil, 0, 0, 0, 0, err
 		}
 		outW = img.Width()
@@ -274,13 +277,29 @@ func vipsResizeSingleFrame(img *vips.Image, spec ResizeSpec) error {
 	return nil
 }
 
-func vipsTransformMultiPage(img *vips.Image, spec ResizeSpec) error {
+func vipsCropSingleFrame(img *vips.Image, spec CropSpec) error {
 	if !spec.Requested() {
+		return nil
+	}
+	if err := spec.BoundsFor(img.Width(), img.Height()); err != nil {
+		return err
+	}
+	if err := img.ExtractArea(spec.X, spec.Y, spec.Width, spec.Height); err != nil {
+		return fmt.Errorf("vips crop: %w", err)
+	}
+	return nil
+}
+
+func vipsTransformMultiPage(img *vips.Image, spec ResizeSpec, crop CropSpec) error {
+	if !spec.Requested() && !crop.Requested() {
 		return nil
 	}
 	pages := img.Pages()
 	pageH := img.PageHeight()
 	if pages <= 1 || pageH <= 0 {
+		if err := vipsCropSingleFrame(img, crop); err != nil {
+			return err
+		}
 		return vipsResizeSingleFrame(img, spec)
 	}
 	srcW := img.Width()
@@ -294,6 +313,9 @@ func vipsTransformMultiPage(img *vips.Image, spec ResizeSpec) error {
 	if err := img.ExtractArea(0, 0, srcW, pageH); err != nil {
 		return fmt.Errorf("vips extract frame 0: %w", err)
 	}
+	if err := vipsCropSingleFrame(img, crop); err != nil {
+		return err
+	}
 	if err := vipsResizeSingleFrame(img, spec); err != nil {
 		return err
 	}
@@ -306,6 +328,10 @@ func vipsTransformMultiPage(img *vips.Image, spec ResizeSpec) error {
 		if err := frame.ExtractArea(0, page*pageH, srcW, pageH); err != nil {
 			frame.Close()
 			return fmt.Errorf("vips extract frame %d: %w", page, err)
+		}
+		if err := vipsCropSingleFrame(frame, crop); err != nil {
+			frame.Close()
+			return err
 		}
 		if err := vipsResizeSingleFrame(frame, spec); err != nil {
 			frame.Close()

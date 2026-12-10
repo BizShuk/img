@@ -48,56 +48,59 @@ var ConvertCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		return runTransformCommand(c, args, req, convertDeleteOriginal, convertJSON, "cli")
+	},
+}
 
-		results, errs := svc.Convert(args, req)
+func runTransformCommand(c *cobra.Command, args []string, req svc.ConvertRequest, deleteOriginal, asJSON bool, rule string) error {
+	results, errs := svc.Convert(args, req)
 
-		audit := svc.NewAuditLogger(config.LogsDir(), viper.GetInt(config.KEY_LOG_RETENTION_DAYS))
-		for i := range results {
-			action := "retained"
-			retained := true
-			if convertDeleteOriginal && results[i].Source != results[i].Dest {
-				if rerr := os.Remove(results[i].Source); rerr != nil {
-					errs = append(errs, fmt.Errorf("%s: remove original: %w", results[i].Source, rerr))
-				} else {
-					action = "deleted"
-					retained = false
-				}
-			} else if results[i].Source == results[i].Dest {
-				action = "replaced"
+	audit := svc.NewAuditLogger(config.LogsDir(), viper.GetInt(config.KEY_LOG_RETENTION_DAYS))
+	for i := range results {
+		action := "retained"
+		retained := true
+		if deleteOriginal && results[i].Source != results[i].Dest {
+			if rerr := os.Remove(results[i].Source); rerr != nil {
+				errs = append(errs, fmt.Errorf("%s: remove original: %w", results[i].Source, rerr))
+			} else {
+				action = "deleted"
 				retained = false
 			}
-			_ = audit.Log(svc.AuditEntry{
-				Rule:             "cli",
-				SourcePath:       results[i].Source,
-				DestPath:         results[i].Dest,
-				SourceFormat:     string(results[i].SourceFormat),
-				DestFormat:       string(results[i].Format),
-				SourceBytes:      results[i].SourceBytes,
-				DestBytes:        results[i].Bytes,
-				SourceWidth:      results[i].SourceWidth,
-				SourceHeight:     results[i].SourceHeight,
-				DestWidth:        results[i].Width,
-				DestHeight:       results[i].Height,
-				OriginalRetained: retained,
-				OriginalAction:   action,
-				Status:           "converted",
-			})
+		} else if results[i].Source == results[i].Dest {
+			action = "replaced"
+			retained = false
 		}
+		_ = audit.Log(svc.AuditEntry{
+			Rule:             rule,
+			SourcePath:       results[i].Source,
+			DestPath:         results[i].Dest,
+			SourceFormat:     string(results[i].SourceFormat),
+			DestFormat:       string(results[i].Format),
+			SourceBytes:      results[i].SourceBytes,
+			DestBytes:        results[i].Bytes,
+			SourceWidth:      results[i].SourceWidth,
+			SourceHeight:     results[i].SourceHeight,
+			DestWidth:        results[i].Width,
+			DestHeight:       results[i].Height,
+			OriginalRetained: retained,
+			OriginalAction:   action,
+			Status:           "converted",
+		})
+	}
 
-		if convertJSON {
-			if err := writeResultJSON(c.OutOrStdout(), results); err != nil {
-				return err
-			}
-		} else {
-			writeResultTable(c.OutOrStdout(), results)
+	if asJSON {
+		if err := writeResultJSON(c.OutOrStdout(), results); err != nil {
+			return err
 		}
+	} else {
+		writeResultTable(c.OutOrStdout(), results)
+	}
 
-		if len(results) == 0 && len(errs) > 0 {
-			return errors.Join(errs...)
-		}
-		reportErrors(c.ErrOrStderr(), errs)
-		return nil
-	},
+	if len(results) == 0 && len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	reportErrors(c.ErrOrStderr(), errs)
+	return nil
 }
 
 func init() {
