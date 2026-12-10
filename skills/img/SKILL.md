@@ -169,7 +169,7 @@ img generate -p "Combine image 1 and image 2" --attach a.png --attach b.heic -o 
 | `-n, --n` | `1` | 單次生成張數 (`1 - 10`) |
 | `--size` | `auto` | `auto` 或 `WIDTHxHEIGHT`（與 `--aspect-ratio` / `--area` 互斥） |
 | `--aspect-ratio` | `auto` | `auto` 或 `X:Y`（`1:3`–`3:1`，如 `16:9`、`3:4`） |
-| `--area` | `1K` | 解析度等級：`1K`、`2K`、`4K`；預設可用 settings `minimax_image_area` 改；長寬比維持 `auto` 依圖片內容決定 |
+| `--area` | `1K` | 解析度等級：`1K`、`2K`、`4K`（`1K` 為 API 最小值，不支援 `0.5K`）；預設可由 `minimax_image_area` 覆寫；長寬比維持 `auto` 依內容決定 |
 | `-f, --output-format` | `jpeg` | `jpeg`、`jpg`、`png`、`webp`（未指定且 `-o` 為檔案時依副檔名自動推斷） |
 | `--response-format` | `url` | `url` 或 `b64_json` |
 | `--stream` | `false` | 啟用 SSE 串流接收（不可與 `--response-format b64_json` 併用） |
@@ -179,6 +179,17 @@ img generate -p "Combine image 1 and image 2" --attach a.png --attach b.heic -o 
 | `--base-url` | `https://api.minimax.io` | MiniMax API base URL（可由 `minimax_image_base_url` 覆寫） |
 | `--api-key` | `""` | 覆寫 `MINIMAX_API_KEY` |
 | `--json` | `false` | 輸出結構化 JSON 報告（`endpoint`, `model`, `request_id`, `usage`, `images[]`） |
+
+尺寸與用量（實測 `MiniMax-H3-Image`，單張文字生圖）：
+
+| `--area` | `1:1` 實際尺寸 | output tokens | 選用時機 |
+| :--- | :--- | :--- | :--- |
+| `1K` | `1024x1024` | `4,096` | 預設；草稿、社群貼圖、icon |
+| `2K` | 約 `2048x2048` | 約 `8,192`（推論） | 一般螢幕全幅 |
+| `4K` | `4096x4096` | `16,384` | 印刷、4K 桌布；用量為 `1K` 的 4 倍 |
+
+- 需要更小的圖（如 512px）：先以 `1K` 生成，再 `img convert -w 512` 縮小；明確 `--size` 面積下限為 `655360` px（約 `810x810`）。
+- 每次成功生圖會推送 `llm_tokens`（`service=img`, `provider=minimax`, `operation=generate|edit`, `token_type=input|output|cache_read`）到 settings `metric_url`；設為 `""` 停用，推送失敗只記 warn 不影響生圖。
 
 ## Guardrails
 
