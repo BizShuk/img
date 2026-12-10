@@ -29,8 +29,11 @@ func TestParseTokenUsage(t *testing.T) {
 func TestLLMTokenMetrics(t *testing.T) {
 	report := GenerateReport{Endpoint: "https://x/v1/images/edits", Model: "MiniMax-H3-Image", Usage: json.RawMessage(`{"input_tokens":10,"output_tokens":20}`)}
 	ms := LLMTokenMetrics(report, time.Unix(0, 0))
-	if len(ms) != 2 {
-		t.Fatalf("got %d metrics, want 2", len(ms))
+	if len(ms) != 3 {
+		t.Fatalf("got %d metrics, want 3", len(ms))
+	}
+	if ms[2].Name != "llm_requests" || ms[2].Tags["status"] != "success" || ms[2].Value != 1 {
+		t.Errorf("unexpected llm_requests metric: %+v", ms[2])
 	}
 	tags := ms[1].Tags
 	if ms[1].Name != "llm_tokens" || tags["token_type"] != "output" || tags["operation"] != "edit" || tags["service"] != "img" || tags["provider"] != "minimax" || ms[1].Value != int64(20) {

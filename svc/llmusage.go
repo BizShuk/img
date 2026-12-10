@@ -12,6 +12,7 @@ import (
 // LLM token 用量 metric 依工作區 metric 命名標準 (llm_tokens, 四類互斥 token_type)。
 const (
 	LLM_METRIC_NAME     = "llm_tokens"
+	LLM_METRIC_REQUESTS = "llm_requests"
 	LLM_SERVICE         = "img"
 	LLM_PROVIDER        = "minimax"
 	LLM_OPERATION_GEN   = "generate"
@@ -86,6 +87,20 @@ func LLMTokenMetrics(report GenerateReport, now time.Time) []metric.Metric {
 	add(TOKEN_TYPE_INPUT, usage.Input)
 	add(TOKEN_TYPE_OUTPUT, usage.Output)
 	add(TOKEN_TYPE_CACHE_RD, usage.CacheRead)
+	if report.Model != "" {
+		out = append(out, metric.Metric{
+			Name:  LLM_METRIC_REQUESTS,
+			Time:  now,
+			Value: 1,
+			Tags: map[string]string{
+				"service":   LLM_SERVICE,
+				"provider":  LLM_PROVIDER,
+				"model":     report.Model,
+				"operation": operation,
+				"status":    "success",
+			},
+		})
+	}
 	return out
 }
 
