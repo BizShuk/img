@@ -23,12 +23,14 @@ const (
 	DEFAULT_MINIMAX_CHAT_TIMEOUT_SECONDS = 180
 	DEFAULT_MINIMAX_CHAT_REASONING_SPLIT = true
 
-	REWRITE_TYPE_MINIMAX_H3_T2I_PROMPT = "minimax-h3-t2i-prompt"
+	REWRITE_TYPE_MINIMAX_H3_T2I_PROMPT    = "minimax-h3-t2i-prompt"
+	REWRITE_TYPE_PHILOSOPHICAL_T2I_PROMPT = "philosophical-t2i-prompt"
 
 	MINIMAX_REWRITE_MAX_PROMPT    = 32000
 	MINIMAX_CHAT_MAX_TOKENS_LIMIT = 131072
 	MINIMAX_CHAT_MAX_TIMEOUT_SEC  = 3600
 	minimaxRewriteSystemPrompt    = "Write a precise prompt for MiniMax-H3-Image describing one finished still image. Follow the user's subject, composition, style and other constraints. Describe the visible details, spatial relationships, framing, lighting, colors and materials in natural English. Retain the exact wording and language of text the image should contain. Clarify underspecified details without changing the intent. Output a JSON object containing only the requested fields. Put one unformatted English paragraph in expanded_caption, with no commentary or headings. Express the aspect ratio as integer W:H between 1:3 and 3:1."
+	philosophicalRewriteSysPrompt = "Expand a text-to-image idea using three philosophical completion lenses without changing the user's core intent: (1) Husserl's Phenomenology: noema (core subject and action), internal_horizon (micro-textures and structural parts), external_horizon (surrounding light, spatial boundaries and off-frame continuity); (2) Aristotle's Four Causes: matter (physical materials and wear), form (geometry, lens framing and spatial order), force (directional light, gravity, wind or motion), telos (narrative mood and visual medium); (3) Gestalt Figure-Ground: figure (subject luminance and key palette), ground (contrasting background layers derived from the figure), separation (rim light, depth-of-field bokeh or atmospheric separation). Output a single JSON object containing only breakdown, expanded_caption and aspect_ratio. Keep breakdown fields concise in the user's language (or English). Synthesize all ten breakdown elements into expanded_caption as one unformatted natural English paragraph with no headings, lists or tag soup, retaining any rendered text verbatim in its original language. Express aspect_ratio as integer W:H between 1:3 and 3:1."
 )
 
 // RewriteTypeInfo 描述一種支援的 prompt rewrite 方式。
@@ -41,6 +43,10 @@ var supportedRewriteTypes = []RewriteTypeInfo{
 	{
 		Name:        REWRITE_TYPE_MINIMAX_H3_T2I_PROMPT,
 		Description: "MiniMax-H3-Image text-to-image prompt expansion (English paragraph + aspect_ratio)",
+	},
+	{
+		Name:        REWRITE_TYPE_PHILOSOPHICAL_T2I_PROMPT,
+		Description: "Triadic philosophical T2I rewrite (Phenomenology + Four Causes + Figure-Ground table + English prompt)",
 	},
 }
 
@@ -69,16 +75,46 @@ type RewriteRequest struct {
 	HTTPClient *http.Client
 }
 
+// PhenomenologyHorizon 對應胡塞爾現象學的意向性與視域三要素。
+type PhenomenologyHorizon struct {
+	Noema           string `json:"noema"`
+	InternalHorizon string `json:"internal_horizon"`
+	ExternalHorizon string `json:"external_horizon"`
+}
+
+// FourCausesBreakdown 對應亞里斯多德四因說的跨場景物理維度。
+type FourCausesBreakdown struct {
+	Matter string `json:"matter"`
+	Form   string `json:"form"`
+	Force  string `json:"force"`
+	Telos  string `json:"telos"`
+}
+
+// FigureGroundBreakdown 對應格式塔心理學的圖地對比與分離關係。
+type FigureGroundBreakdown struct {
+	Figure     string `json:"figure"`
+	Ground     string `json:"ground"`
+	Separation string `json:"separation"`
+}
+
+// PhilosophicalBreakdown 保存三維哲學文生圖補全拆解表。
+type PhilosophicalBreakdown struct {
+	Phenomenology PhenomenologyHorizon  `json:"phenomenology"`
+	FourCauses    FourCausesBreakdown   `json:"four_causes"`
+	FigureGround  FigureGroundBreakdown `json:"figure_ground"`
+}
+
 // RewriteResult 記錄提示詞擴寫前後的內容、建議比例與模型用量。
 type RewriteResult struct {
-	Type            string          `json:"type"`
-	OriginalPrompt  string          `json:"original_prompt"`
-	ExpandedCaption string          `json:"expanded_caption"`
-	AspectRatio     string          `json:"aspect_ratio"`
-	Model           string          `json:"model"`
-	Effort          string          `json:"effort,omitempty"`
-	RequestID       string          `json:"request_id,omitempty"`
-	Usage           json.RawMessage `json:"usage,omitempty"`
+	Type            string                  `json:"type"`
+	OriginalPrompt  string                  `json:"original_prompt"`
+	Breakdown       *PhilosophicalBreakdown `json:"breakdown,omitempty"`
+	ExpandedCaption string                  `json:"expanded_caption"`
+	AspectRatio     string                  `json:"aspect_ratio"`
+	Model           string                  `json:"model"`
+	Effort          string                  `json:"effort,omitempty"`
+	RequestID       string                  `json:"request_id,omitempty"`
+	Usage           json.RawMessage         `json:"usage,omitempty"`
 }
 
 type minimaxChatMessage struct {
@@ -111,9 +147,10 @@ type minimaxChatResponse struct {
 }
 
 type rewritePayloadJSON struct {
-	ExpandedCaption   string `json:"expanded_caption"`
-	AspectRatio       string `json:"aspect_ratio"`
-	TargetAspectRatio string `json:"target_aspect_ratio"`
+	Breakdown         *PhilosophicalBreakdown `json:"breakdown,omitempty"`
+	ExpandedCaption   string                  `json:"expanded_caption"`
+	AspectRatio       string                  `json:"aspect_ratio"`
+	TargetAspectRatio string                  `json:"target_aspect_ratio"`
 }
 
 // Validate 正規化 MiniMax Chat 改寫參數並檢查範圍。
@@ -123,7 +160,7 @@ func (r *RewriteRequest) Validate() error {
 		r.Type = REWRITE_TYPE_MINIMAX_H3_T2I_PROMPT
 	}
 	if !isSupportedRewriteType(r.Type) {
-		return fmt.Errorf("unsupported rewrite type %q (want %s)", r.Type, REWRITE_TYPE_MINIMAX_H3_T2I_PROMPT)
+		return fmt.Errorf("unsupported rewrite type %q (want %s)", r.Type, supportedRewriteTypeNames())
 	}
 
 	r.APIKey = strings.TrimSpace(r.APIKey)
@@ -208,7 +245,7 @@ func RewritePrompt(ctx context.Context, req RewriteRequest) (RewriteResult, erro
 		client = newMinimaxHTTPClientWithTimeout(time.Duration(req.TimeoutSeconds) * time.Second)
 	}
 
-	userMsg, err := buildRewriteUserMessage(req.Prompt, req.AspectRatio)
+	userMsg, err := buildRewriteUserMessage(req.Type, req.Prompt, req.AspectRatio)
 	if err != nil {
 		return RewriteResult{}, err
 	}
@@ -216,7 +253,7 @@ func RewritePrompt(ctx context.Context, req RewriteRequest) (RewriteResult, erro
 	chatReq := minimaxChatRequest{
 		Model: req.Model,
 		Messages: []minimaxChatMessage{
-			{Role: "system", Content: minimaxRewriteSystemPrompt},
+			{Role: "system", Content: rewriteSystemPromptForType(req.Type)},
 			{Role: "user", Content: userMsg},
 		},
 		ReasoningEffort: req.Effort,
@@ -274,7 +311,7 @@ func RewritePrompt(ctx context.Context, req RewriteRequest) (RewriteResult, erro
 	}
 
 	content := parsed.Choices[0].Message.Content
-	caption, ratio, err := parseRewriteResponse(content, req.AspectRatio)
+	caption, ratio, breakdown, err := parseRewriteResponse(req.Type, content, req.AspectRatio)
 	if err != nil {
 		if parsed.Choices[0].FinishReason == "length" {
 			return RewriteResult{}, fmt.Errorf("%w (truncated at max_tokens=%d; increase --chat-max-tokens)", err, req.MaxTokens)
@@ -289,6 +326,7 @@ func RewritePrompt(ctx context.Context, req RewriteRequest) (RewriteResult, erro
 	return RewriteResult{
 		Type:            req.Type,
 		OriginalPrompt:  req.Prompt,
+		Breakdown:       breakdown,
 		ExpandedCaption: caption,
 		AspectRatio:     ratio,
 		Model:           modelUsed,
@@ -307,10 +345,32 @@ func isSupportedRewriteType(name string) bool {
 	return false
 }
 
-func buildRewriteUserMessage(prompt, ratio string) (string, error) {
+func supportedRewriteTypeNames() string {
+	names := make([]string, len(supportedRewriteTypes))
+	for i, t := range supportedRewriteTypes {
+		names[i] = t.Name
+	}
+	return strings.Join(names, ", ")
+}
+
+func rewriteSystemPromptForType(rewriteType string) string {
+	if rewriteType == REWRITE_TYPE_PHILOSOPHICAL_T2I_PROMPT {
+		return philosophicalRewriteSysPrompt
+	}
+	return minimaxRewriteSystemPrompt
+}
+
+func buildRewriteUserMessage(rewriteType, prompt, ratio string) (string, error) {
 	escaped, err := json.Marshal(prompt)
 	if err != nil {
 		return "", fmt.Errorf("encode prompt: %w", err)
+	}
+	if rewriteType == REWRITE_TYPE_PHILOSOPHICAL_T2I_PROMPT {
+		return fmt.Sprintf(
+			"Target aspect ratio: %s. Choose a suitable ratio when it is auto.\nUser instruction (JSON string): %s\nReturn a JSON object with breakdown (phenomenology.{noema,internal_horizon,external_horizon}, four_causes.{matter,form,force,telos}, figure_ground.{figure,ground,separation}), expanded_caption, and aspect_ratio.",
+			ratio,
+			string(escaped),
+		), nil
 	}
 	return fmt.Sprintf(
 		"Target aspect ratio: %s. Choose a suitable ratio when it is auto.\nUser instruction (JSON string): %s\nReturn expanded_caption and aspect_ratio as strings in a JSON object.",
@@ -319,7 +379,7 @@ func buildRewriteUserMessage(prompt, ratio string) (string, error) {
 	), nil
 }
 
-func parseRewriteResponse(raw, requestedRatio string) (string, string, error) {
+func parseRewriteResponse(rewriteType, raw, requestedRatio string) (string, string, *PhilosophicalBreakdown, error) {
 	cleaned := stripThinkTags(raw)
 	cleaned = stripCodeFence(cleaned)
 
@@ -328,13 +388,21 @@ func parseRewriteResponse(raw, requestedRatio string) (string, string, error) {
 		start := strings.IndexByte(cleaned, '{')
 		end := strings.LastIndexByte(cleaned, '}')
 		if start < 0 || end <= start || json.Unmarshal([]byte(cleaned[start:end+1]), &out) != nil {
-			return "", "", errors.New("minimax chat did not return a valid JSON expanded_caption")
+			return "", "", nil, errors.New("minimax chat did not return a valid JSON expanded_caption")
 		}
 	}
 
 	caption := strings.TrimSpace(out.ExpandedCaption)
 	if caption == "" {
-		return "", "", errors.New("minimax chat returned an empty expanded_caption")
+		return "", "", nil, errors.New("minimax chat returned an empty expanded_caption")
+	}
+
+	if rewriteType == REWRITE_TYPE_PHILOSOPHICAL_T2I_PROMPT {
+		if err := normalizePhilosophicalBreakdown(out.Breakdown); err != nil {
+			return "", "", nil, err
+		}
+	} else {
+		out.Breakdown = nil
 	}
 
 	ratio := requestedRatio
@@ -344,11 +412,39 @@ func parseRewriteResponse(raw, requestedRatio string) (string, string, error) {
 			candidate = strings.TrimSpace(out.TargetAspectRatio)
 		}
 		if err := validateAspectRatio(candidate); err != nil {
-			return "", "", fmt.Errorf("minimax chat returned invalid aspect_ratio %q: %w", candidate, err)
+			return "", "", nil, fmt.Errorf("minimax chat returned invalid aspect_ratio %q: %w", candidate, err)
 		}
 		ratio = candidate
 	}
-	return caption, ratio, nil
+	return caption, ratio, out.Breakdown, nil
+}
+
+func normalizePhilosophicalBreakdown(b *PhilosophicalBreakdown) error {
+	if b == nil {
+		return errors.New("minimax chat did not return breakdown for philosophical-t2i-prompt")
+	}
+	fields := []struct {
+		name string
+		ptr  *string
+	}{
+		{"phenomenology.noema", &b.Phenomenology.Noema},
+		{"phenomenology.internal_horizon", &b.Phenomenology.InternalHorizon},
+		{"phenomenology.external_horizon", &b.Phenomenology.ExternalHorizon},
+		{"four_causes.matter", &b.FourCauses.Matter},
+		{"four_causes.form", &b.FourCauses.Form},
+		{"four_causes.force", &b.FourCauses.Force},
+		{"four_causes.telos", &b.FourCauses.Telos},
+		{"figure_ground.figure", &b.FigureGround.Figure},
+		{"figure_ground.ground", &b.FigureGround.Ground},
+		{"figure_ground.separation", &b.FigureGround.Separation},
+	}
+	for _, f := range fields {
+		*f.ptr = strings.TrimSpace(*f.ptr)
+		if *f.ptr == "" {
+			return fmt.Errorf("minimax chat returned empty breakdown field %s", f.name)
+		}
+	}
+	return nil
 }
 
 func stripThinkTags(s string) string {

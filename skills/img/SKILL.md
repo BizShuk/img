@@ -197,10 +197,11 @@ img generate -p "Combine image 1 and image 2" --attach a.png --attach b.heic -o 
 
 ```bash
 img rewrite --type minimax-h3-t2i-prompt -p "<text>" [--aspect-ratio auto|16:9] [--json]
+img rewrite --type philosophical-t2i-prompt -p "<text>" [--aspect-ratio auto|16:9] [--json]
 img rewrite "<text>"   # 未給 --type 時在終端機互動選擇
 ```
 
-- `--type` / `-t`: 改寫方式類型（目前支援 `minimax-h3-t2i-prompt`）；省略時在終端機顯示選單詢問。
+- `--type` / `-t`: 改寫方式類型（目前支援 `minimax-h3-t2i-prompt`、`philosophical-t2i-prompt`）；省略時在終端機顯示選單詢問。
 - 共用 `--chat-base-url`、`--chat-model`、`--chat-effort`、`--chat-temperature`、`--chat-max-tokens`、`--chat-timeout`、`--chat-reasoning-split` 與 `MINIMAX_API_KEY`。
 
 ## Guardrails

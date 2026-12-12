@@ -4,6 +4,8 @@
 
 ## 影像分析與轉檔 (Features)
 
+- [ ] [P1] [verify] 使用 `.agents/skills/causal-t2i-prompt/SKILL.md` 實測三種輸入密度（「時間的流逝」、「雨夜街頭」、高具體度場景）並搭配 `img generate --disable-prompt-enhanced`，驗證 Ockham's Razor 節制幅度、五維槽位與生圖品質（若需 CLI 呼叫可再接入 `img rewrite --type causal-t2i-prompt`）。
+- [ ] [P1] [verify] 設定 `MINIMAX_API_KEY` 後執行 `img rewrite --type philosophical-t2i-prompt -p "雨夜中的古老銅製懷錶"`，驗證真實模型輸出的三維哲學拆解表與英文 prompt 品質。
 - [x] [P1] [feature] `analyze` 目前只讀檔頭。若要判讀「圖片內容」（dominant colors、平均亮度），需要另開一個明確會解碼的子命令，不要加進 `analyze`。已由 `img content` 提供。
 
 ## Architecture

@@ -55,6 +55,7 @@ var RewriteCmd = &cobra.Command{
 	Long: `透過 MiniMax Chat Completions 擴寫純文字生圖提示詞。
 未指定 --type 時會在終端機提供互動式選項供選擇；目前支援：
   - minimax-h3-t2i-prompt: MiniMax-H3-Image 純文字生圖英文段落與長寬比擴寫
+  - philosophical-t2i-prompt: 現象學 + 四因說 + 圖地關係三維哲學拆解表與英文生圖提示詞
 
 API 金鑰預設讀取 MINIMAX_API_KEY (可寫在 ~/.config/img/.env 或環境變數)。`,
 	Args: cobra.MaximumNArgs(1),
@@ -121,7 +122,7 @@ API 金鑰預設讀取 MINIMAX_API_KEY (可寫在 ~/.config/img/.env 或環境�
 func init() {
 	f := RewriteCmd.Flags()
 	f.StringVarP(&rwPrompt, "prompt", "p", "", "text prompt to rewrite or expand")
-	f.StringVarP(&rwType, "type", "t", "", "rewrite type (e.g. minimax-h3-t2i-prompt; prompts interactively if omitted)")
+	f.StringVarP(&rwType, "type", "t", "", "rewrite type (e.g. minimax-h3-t2i-prompt, philosophical-t2i-prompt; prompts interactively if omitted)")
 	f.StringVar(&rwAspectRatio, "aspect-ratio", svc.DEFAULT_MINIMAX_ASPECT_RATIO, "target aspect ratio: auto or X:Y within 1:3..3:1")
 	f.StringVar(&rwAPIKey, "api-key", "", "MiniMax API key (default from MINIMAX_API_KEY)")
 	f.BoolVar(&rwJSON, "json", false, "emit JSON result instead of a summary")
@@ -261,6 +262,17 @@ func writeIndentedJSON(w io.Writer, v any) error {
 }
 
 func writeRewriteSummary(w io.Writer, res svc.RewriteResult) {
+	if res.Breakdown != nil {
+		writePhilosophicalBreakdownTable(w, *res.Breakdown)
+		fmt.Fprintf(w, "\nexpanded_caption: %s\n", res.ExpandedCaption)
+		fmt.Fprintf(w, "aspect_ratio: %s\n", res.AspectRatio)
+		fmt.Fprintf(w, "type: %s\n", res.Type)
+		fmt.Fprintf(w, "model: %s\n", res.Model)
+		if res.Effort != "" {
+			fmt.Fprintf(w, "effort: %s\n", res.Effort)
+		}
+		return
+	}
 	fmt.Fprintf(w, "type: %s\n", res.Type)
 	fmt.Fprintf(w, "model: %s\n", res.Model)
 	if res.Effort != "" {
@@ -268,4 +280,35 @@ func writeRewriteSummary(w io.Writer, res svc.RewriteResult) {
 	}
 	fmt.Fprintf(w, "aspect_ratio: %s\n", res.AspectRatio)
 	fmt.Fprintf(w, "expanded_caption: %s\n", res.ExpandedCaption)
+}
+
+func writePhilosophicalBreakdownTable(w io.Writer, b svc.PhilosophicalBreakdown) {
+	rows := []struct {
+		dimension string
+		element   string
+		detail    string
+	}{
+		{"現象學 (Intentionality & Horizon)", "焦點核心 (Noema)", b.Phenomenology.Noema},
+		{"現象學 (Intentionality & Horizon)", "內視域 (Internal Horizon)", b.Phenomenology.InternalHorizon},
+		{"現象學 (Intentionality & Horizon)", "外視域 (External Horizon)", b.Phenomenology.ExternalHorizon},
+		{"亞里斯多德四因說 (Four Causes)", "質料 (Matter)", b.FourCauses.Matter},
+		{"亞里斯多德四因說 (Four Causes)", "形式 (Form)", b.FourCauses.Form},
+		{"亞里斯多德四因說 (Four Causes)", "動力 (Force)", b.FourCauses.Force},
+		{"亞里斯多德四因說 (Four Causes)", "目的 (Telos)", b.FourCauses.Telos},
+		{"格式塔圖地關係 (Figure-Ground)", "圖 (Figure)", b.FigureGround.Figure},
+		{"格式塔圖地關係 (Figure-Ground)", "地 (Ground)", b.FigureGround.Ground},
+		{"格式塔圖地關係 (Figure-Ground)", "邊界分離 (Separation)", b.FigureGround.Separation},
+	}
+	fmt.Fprintln(w, "| 哲學維度 | 核心要素 | 畫面補全展開 |")
+	fmt.Fprintln(w, "| :--- | :--- | :--- |")
+	for _, row := range rows {
+		fmt.Fprintf(w, "| %s | %s | %s |\n", row.dimension, row.element, sanitizeTableCell(row.detail))
+	}
+}
+
+func sanitizeTableCell(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.ReplaceAll(s, "|", "\\|")
+	return strings.TrimSpace(s)
 }

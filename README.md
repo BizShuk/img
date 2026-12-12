@@ -89,10 +89,11 @@ img generate -p "Combine the character with the cyberpunk street" --attach char.
 
 ```bash
 img rewrite --type minimax-h3-t2i-prompt -p "清晨台北街頭復古咖啡店" --json
+img rewrite --type philosophical-t2i-prompt -p "雨夜中的古老銅製懷錶"
 img rewrite "清晨台北街頭復古咖啡店"    # 未給 --type 時在終端機互動選擇
 ```
 
-目前支援類型：`minimax-h3-t2i-prompt`（輸出單段英文 `expanded_caption` 與 `1:3`–`3:1` 整數 `aspect_ratio`），共用 `~/.config/img/settings.json` 中的 `minimax_chat_*` 參數與 `MINIMAX_API_KEY`。
+目前支援類型：`minimax-h3-t2i-prompt`（輸出單段英文 `expanded_caption` 與 `1:3`–`3:1` 整數 `aspect_ratio`）與 `philosophical-t2i-prompt`（先輸出現象學／四因說／圖地關係三維哲學拆解表，再輸出單段英文 `expanded_caption`），共用 `~/.config/img/settings.json` 中的 `minimax_chat_*` 參數與 `MINIMAX_API_KEY`。
 
 ## 尺寸調整的三種語意 (Resize Semantics)
 

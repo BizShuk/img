@@ -233,3 +233,124 @@ func TestGenerateRewriteWithAttachBehavior(t *testing.T) {
 		t.Error("expected config-level Rewrite disabled automatically when --attach is present")
 	}
 }
+
+func TestRewritePromptPhilosophicalSuccessAndValidation(t *testing.T) {
+	var gotMessages []map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Messages []map[string]string `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		gotMessages = body.Messages
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id":    "chat-phil-1",
+			"model": "MiniMax-M2.7",
+			"choices": []map[string]any{
+				{
+					"message": map[string]any{
+						"content": `{
+  "breakdown": {
+    "phenomenology": {
+      "noema": "  open brass pocket watch on wet granite  ",
+      "internal_horizon": "hairline enamel crazing and blued-steel hands",
+      "external_horizon": "rain-streaked cobblestone alley fading into mist"
+    },
+    "four_causes": {
+      "matter": "oxidized bronze, beaded glass, dark granite",
+      "form": "low-angle 85mm macro rule-of-thirds composition",
+      "force": "diagonal rainfall and warm amber backlight",
+      "telos": "cinematic 35mm still film photograph"
+    },
+    "figure_ground": {
+      "figure": "warm brass and ivory dial focus",
+      "ground": "deep slate-blue rain-slicked shadow backdrop",
+      "separation": "amber rim light and f/1.8 bokeh falloff"
+    }
+  },
+  "expanded_caption": "An open antique brass pocket watch rests on rain-slicked dark granite steps at night.",
+  "aspect_ratio": "3:2"
+}`,
+					},
+				},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	res, err := RewritePrompt(context.Background(), RewriteRequest{
+		Type:    REWRITE_TYPE_PHILOSOPHICAL_T2I_PROMPT,
+		APIKey:  "secret",
+		BaseURL: srv.URL,
+		Prompt:  "雨夜銅製懷錶",
+	})
+	if err != nil {
+		t.Fatalf("RewritePrompt philosophical: %v", err)
+	}
+	if len(gotMessages) < 2 || !strings.Contains(gotMessages[0]["content"], "Phenomenology") || !strings.Contains(gotMessages[0]["content"], "Four Causes") || !strings.Contains(gotMessages[0]["content"], "Figure-Ground") {
+		t.Errorf("expected philosophical system prompt, got %+v", gotMessages)
+	}
+	if res.Breakdown == nil {
+		t.Fatal("expected non-nil Breakdown")
+	}
+	if res.Breakdown.Phenomenology.Noema != "open brass pocket watch on wet granite" {
+		t.Errorf("Noema not trimmed: %q", res.Breakdown.Phenomenology.Noema)
+	}
+	if res.Breakdown.FigureGround.Separation != "amber rim light and f/1.8 bokeh falloff" {
+		t.Errorf("Separation = %q", res.Breakdown.FigureGround.Separation)
+	}
+	if res.AspectRatio != "3:2" || !strings.Contains(res.ExpandedCaption, "brass pocket watch") {
+		t.Errorf("unexpected result: %+v", res)
+	}
+}
+
+func TestRewritePromptPhilosophicalRejectsIncompleteBreakdown(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		wantErr string
+	}{
+		{
+			name:    "missing breakdown",
+			content: `{"expanded_caption":"A watch on steps.","aspect_ratio":"1:1"}`,
+			wantErr: "did not return breakdown",
+		},
+		{
+			name: "blank breakdown field",
+			content: `{
+  "breakdown": {
+    "phenomenology": {"noema": "watch", "internal_horizon": "gears", "external_horizon": "alley"},
+    "four_causes": {"matter": "brass", "form": "macro", "force": "rain", "telos": "film"},
+    "figure_ground": {"figure": "warm dial", "ground": "dark stone", "separation": "   "}
+  },
+  "expanded_caption": "A watch on steps.",
+  "aspect_ratio": "1:1"
+}`,
+			wantErr: "figure_ground.separation",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"choices": []map[string]any{{"message": map[string]any{"content": tc.content}}},
+				})
+			}))
+			defer srv.Close()
+
+			_, err := RewritePrompt(context.Background(), RewriteRequest{
+				Type:    REWRITE_TYPE_PHILOSOPHICAL_T2I_PROMPT,
+				APIKey:  "k",
+				BaseURL: srv.URL,
+				Prompt:  "watch",
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("err = %v, want substring %q", err, tc.wantErr)
+			}
+		})
+	}
+}
