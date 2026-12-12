@@ -18,7 +18,7 @@
 | `tiff` / `tif` | ✅ | ✅ | 支援 Deflate / lossless 編碼 |
 | `gif` | ✅ | — | 含動畫；轉成 `webp` 時整段動畫都會保留 |
 
-## 六個子命令 (Commands)
+## 七個子命令 (Commands)
 
 ### `img analyze` — 檢視影像屬性
 
@@ -81,7 +81,18 @@ img generate --prompt "Sunset over Taipei 101"
 img generate -p "Combine the character with the cyberpunk street" --attach char.png --attach bg.heic --aspect-ratio 16:9 -o out.png
 ```
 
-支援選項包含 `--model`（預設 `MiniMax-H3-Image`）、`--n`（`1`）、`--size`（`auto`）、`--aspect-ratio`（`auto`）、`--area`（`1K`, 可用設定 `minimax_image_area` 改預設; 長寬比預設 `auto` 由內容決定）、`--output-format`（`jpeg`）、`--response-format`（`url`）、`--stream`、`--disable-prompt-enhanced`、`--output` 與 `--overwrite`。
+支援選項包含 `--model`（預設 `MiniMax-H3-Image`）、`--n`（`1`）、`--size`（`auto`）、`--aspect-ratio`（`auto`）、`--area`（`1K`, 可用設定 `minimax_image_area` 改預設; 長寬比預設 `auto` 由內容決定）、`--output-format`（`jpeg`）、`--response-format`（`url`）、`--stream`、`--disable-prompt-enhanced`、`--rewrite`（透過 MiniMax Chat Completions 先擴寫純文字生圖提示詞並自動停用後端重複強化，搭配 `--chat-base-url` / `--chat-model` / `--chat-effort` / `--chat-temperature` / `--chat-max-tokens` / `--chat-timeout` / `--chat-reasoning-split`）、`--output` 與 `--overwrite`。
+
+### `img rewrite` — MiniMax Chat 提示詞擴寫
+
+透過 MiniMax Chat Completions（`/v1/chat/completions`）將簡短生圖請求擴寫為結構化提示詞：
+
+```bash
+img rewrite --type minimax-h3-t2i-prompt -p "清晨台北街頭復古咖啡店" --json
+img rewrite "清晨台北街頭復古咖啡店"    # 未給 --type 時在終端機互動選擇
+```
+
+目前支援類型：`minimax-h3-t2i-prompt`（輸出單段英文 `expanded_caption` 與 `1:3`–`3:1` 整數 `aspect_ratio`），共用 `~/.config/img/settings.json` 中的 `minimax_chat_*` 參數與 `MINIMAX_API_KEY`。
 
 ## 尺寸調整的三種語意 (Resize Semantics)
 
@@ -106,6 +117,15 @@ img generate -p "Combine the character with the cyberpunk street" --attach char.
 | `resize_mode` | `fit` | 預設縮放模式 (`fit` / `cover` / `exact`) |
 | `minimax_image_base_url` | `https://api.minimax.io` | MiniMax Image API 位址 |
 | `minimax_image_model` | `MiniMax-H3-Image` | `img generate` 預設模型 |
+| `minimax_image_area` | `1K` | `img generate` 預設解析度等級 (`1K` / `2K` / `4K`) |
+| `minimax_rewrite` | `false` | `img generate` 無 `--attach` 時預設先透過 MiniMax Chat 改寫 prompt |
+| `minimax_chat_base_url` | `https://api.minimax.io` | MiniMax Chat API 位址 |
+| `minimax_chat_model` | `MiniMax-M2.7` | Prompt 改寫預設模型 |
+| `minimax_chat_effort` | `medium` | 推理深度 (`low` / `medium` / `high` / `xhigh` / `max`；空字串省略) |
+| `minimax_chat_temperature` | `0.7` | 改寫採樣溫度 (`-1` 省略，或 `0`–`2`) |
+| `minimax_chat_max_tokens` | `4096` | 改寫最大輸出 token 預算 |
+| `minimax_chat_timeout_seconds` | `180` | 改寫請求逾時秒數 |
+| `minimax_chat_reasoning_split` | `true` | 分離 `reasoning_content` 與最終 JSON 內容 |
 | `log_level` | `info` | slog 輸出等級 |
 | `log_format` | `text` | slog 格式 (`text` / `json`) |
 | `log_retention_days` | `30` | 轉檔紀錄保留天數 |

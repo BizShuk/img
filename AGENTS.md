@@ -8,11 +8,12 @@
 img/
 ├── main.go                              # config.Default() -> defer svc.ShutdownVips() -> cmd.Execute()
 ├── cmd/                                 # cobra 命令層：旗標解析、設定讀取、輸出排版
-│   ├── root.go                          # RootCmd，掛載 gosdk ConfigCmd、AnalyzeCmd、ContentCmd、ConvertCmd、RunCmd、GenerateCmd
+│   ├── root.go                          # RootCmd，掛載 gosdk ConfigCmd、AnalyzeCmd、ContentCmd、ConvertCmd、CropCmd、RunCmd、GenerateCmd、RewriteCmd
 │   ├── analyze.go                       # analyze 子命令（只讀檔頭）
 │   ├── content.go                       # content 子命令（解碼像素：亮度與主色）
 │   ├── convert.go                       # convert 子命令
 │   ├── generate.go                      # generate 子命令（MiniMax 影像生成與編輯）
+│   ├── rewrite.go                       # rewrite 子命令（MiniMax Chat 提示詞擴寫與類型選擇）
 │   ├── run.go                           # run 子命令（讀 rules[] 交給 svc.RunRules）
 │   └── format.go                        # humanBytes / humanCount
 ├── config/
@@ -31,6 +32,8 @@ img/
 │   ├── analyze.go                       # Inspect 與 InspectAll（檔頭）
 │   ├── content.go                       # Content 與 ContentAll（解碼後的亮度與主色）
 │   ├── convert.go                       # Convert / ConvertFile、原子寫入、輸入展開
+│   ├── generate.go                      # Generate（MiniMax Image API 生成與編輯）
+│   ├── rewrite.go                       # RewritePrompt（MiniMax Chat 提示詞擴寫）
 │   ├── runner.go                        # 規則掃描、篩選、retain_original / archive_dir 處置
 │   └── auditlog.go                      # 每日 convert-YYYY-MM-DD.jsonl 寫入與 30 天輪替清理
 ├── skills/img/SKILL.md                  # AI agent 使用與顯示器最佳化參考

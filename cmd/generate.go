@@ -2,12 +2,10 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -34,6 +32,8 @@ var (
 	genBaseURL               string
 	genAPIKey                string
 	genJSON                  bool
+	genRewrite               bool
+	genChat                  minimaxChatFlags
 )
 
 // GenerateCmd 透過 MiniMax Image API 生成或編輯影像並儲存至本地。
@@ -100,6 +100,8 @@ func init() {
 	f.StringVar(&genBaseURL, "base-url", svc.DEFAULT_MINIMAX_BASE_URL, "MiniMax API base URL")
 	f.StringVar(&genAPIKey, "api-key", "", "MiniMax API key (default from MINIMAX_API_KEY)")
 	f.BoolVar(&genJSON, "json", false, "emit JSON report instead of a summary")
+	f.BoolVar(&genRewrite, "rewrite", false, "rewrite text-to-image prompt via MiniMax Chat before generating")
+	registerMiniMaxChatFlags(f, &genChat)
 
 	if err := GenerateCmd.MarkFlagRequired("prompt"); err != nil {
 		panic(err)
@@ -109,13 +111,7 @@ func init() {
 func buildGenerateRequest(c *cobra.Command) svc.GenerateRequest {
 	f := c.Flags()
 
-	apiKey := genAPIKey
-	if !f.Changed("api-key") {
-		apiKey = viper.GetString(config.KEY_MINIMAX_API_KEY)
-		if apiKey == "" {
-			apiKey = os.Getenv("MINIMAX_API_KEY")
-		}
-	}
+	apiKey := resolveMiniMaxAPIKey(f, genAPIKey)
 
 	baseURL := genBaseURL
 	if !f.Changed("base-url") {
@@ -145,6 +141,13 @@ func buildGenerateRequest(c *cobra.Command) svc.GenerateRequest {
 		}
 	}
 
+	rewrite := genRewrite
+	if !f.Changed("rewrite") && viper.IsSet(config.KEY_MINIMAX_REWRITE) {
+		rewrite = viper.GetBool(config.KEY_MINIMAX_REWRITE)
+	}
+
+	chatCfg := resolveMiniMaxChatConfig(f, genChat, baseURL)
+
 	return svc.GenerateRequest{
 		APIKey:                apiKey,
 		BaseURL:               baseURL,
@@ -162,6 +165,15 @@ func buildGenerateRequest(c *cobra.Command) svc.GenerateRequest {
 		DisablePromptEnhanced: genDisablePromptEnhanced,
 		Output:                genOutput,
 		Overwrite:             genOverwrite,
+		Rewrite:               rewrite,
+		RewriteExplicit:       f.Changed("rewrite"),
+		ChatBaseURL:           chatCfg.baseURL,
+		ChatModel:             chatCfg.model,
+		ChatEffort:            chatCfg.effort,
+		ChatTemperature:       chatCfg.temperature,
+		ChatMaxTokens:         chatCfg.maxTokens,
+		ChatTimeoutSeconds:    chatCfg.timeoutSeconds,
+		ChatReasoningSplit:    chatCfg.reasoningSplit,
 	}
 }
 
@@ -185,12 +197,13 @@ func writeGenerateJSON(w io.Writer, report svc.GenerateReport) error {
 	if report.Images == nil {
 		report.Images = []svc.GeneratedImage{}
 	}
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(report)
+	return writeIndentedJSON(w, report)
 }
 
 func writeGenerateSummary(w io.Writer, report svc.GenerateReport) {
+	if report.Rewrite != nil {
+		fmt.Fprintf(w, "rewrite: %s (%s) -> %s\n", report.Rewrite.Model, report.Rewrite.AspectRatio, report.Rewrite.ExpandedCaption)
+	}
 	for _, img := range report.Images {
 		dims := ""
 		if img.Width > 0 && img.Height > 0 {

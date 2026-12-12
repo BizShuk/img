@@ -33,7 +33,18 @@ func TestMain(m *testing.M) {
 // 否則前一個測試設過的值會滲進來。
 func run(t *testing.T, sub *cobra.Command, args ...string) (string, error) {
 	t.Helper()
-	for _, c := range []*cobra.Command{AnalyzeCmd, ContentCmd, ConvertCmd, CropCmd, RunCmd, GenerateCmd} {
+	out, _, err := runWithIO(t, sub, nil, args...)
+	return out, err
+}
+
+func runWithInput(t *testing.T, sub *cobra.Command, input string, args ...string) (string, string, error) {
+	t.Helper()
+	return runWithIO(t, sub, strings.NewReader(input), args...)
+}
+
+func runWithIO(t *testing.T, sub *cobra.Command, in *strings.Reader, args ...string) (string, string, error) {
+	t.Helper()
+	for _, c := range []*cobra.Command{AnalyzeCmd, ContentCmd, ConvertCmd, CropCmd, RunCmd, GenerateCmd, RewriteCmd} {
 		c.Flags().VisitAll(func(f *pflag.Flag) {
 			if sv, ok := f.Value.(pflag.SliceValue); ok {
 				_ = sv.Replace(nil)
@@ -45,11 +56,15 @@ func run(t *testing.T, sub *cobra.Command, args ...string) (string, error) {
 	}
 
 	var out, errOut bytes.Buffer
+	if in != nil {
+		RootCmd.SetIn(in)
+		defer RootCmd.SetIn(os.Stdin)
+	}
 	RootCmd.SetOut(&out)
 	RootCmd.SetErr(&errOut)
 	RootCmd.SetArgs(append([]string{sub.Name()}, args...))
 	err := RootCmd.Execute()
-	return out.String(), err
+	return out.String(), errOut.String(), err
 }
 
 func seedPNG(t *testing.T, dir, name string, w, h int) string {

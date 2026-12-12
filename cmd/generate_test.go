@@ -136,3 +136,79 @@ func TestGenerateCommandRejectsConflictingFlags(t *testing.T) {
 		t.Error("expected error when combining --size with --area")
 	}
 }
+
+func TestGenerateCommandRewriteFlow(t *testing.T) {
+	dir := t.TempDir()
+	pngData, err := os.ReadFile(seedPNG(t, dir, "seed.png", 20, 12))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var gotChatReq map[string]any
+	var gotImageReq map[string]any
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/chat/completions":
+			if err := json.NewDecoder(r.Body).Decode(&gotChatReq); err != nil {
+				t.Fatal(err)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id":    "cmd-chat-1",
+				"model": "MiniMax-M2.7",
+				"choices": []map[string]any{
+					{
+						"message": map[string]any{
+							"content": `{"expanded_caption":"Rain-slicked Taipei street cafe at dawn.","aspect_ratio":"16:9"}`,
+						},
+					},
+				},
+			})
+		case "/v1/images/generations":
+			if err := json.NewDecoder(r.Body).Decode(&gotImageReq); err != nil {
+				t.Fatal(err)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"request_id":    "cmd-img-1",
+				"output_format": "png",
+				"data":          []map[string]any{{"url": srv.URL + "/out.png"}},
+			})
+		case "/out.png":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(pngData)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	outFile := filepath.Join(dir, "rewritten.png")
+	out, err := run(t, GenerateCmd,
+		"--prompt", "清晨台北咖啡店",
+		"--rewrite",
+		"--chat-effort", "high",
+		"--base-url", srv.URL,
+		"--api-key", "test-key",
+		"-o", outFile,
+		"--json",
+	)
+	if err != nil {
+		t.Fatalf("generate --rewrite: %v", err)
+	}
+	if gotChatReq["model"] != svc.DEFAULT_MINIMAX_CHAT_MODEL || gotChatReq["reasoning_effort"] != "high" || gotChatReq["reasoning_split"] != true {
+		t.Errorf("unexpected chat request: %+v", gotChatReq)
+	}
+	if gotImageReq["area"] != "1K" || gotImageReq["aspect_ratio"] != "16:9" || gotImageReq["disable_prompt_enhanced"] != true {
+		t.Errorf("unexpected image request: %+v", gotImageReq)
+	}
+
+	var report svc.GenerateReport
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatalf("invalid json output: %v\n%s", err, out)
+	}
+	if report.Rewrite == nil || report.Rewrite.ExpandedCaption != "Rain-slicked Taipei street cafe at dawn." {
+		t.Errorf("unexpected report.Rewrite: %+v", report.Rewrite)
+	}
+}

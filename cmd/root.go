@@ -30,5 +30,5 @@ func Execute() {
 }
 
 func init() {
-	RootCmd.AddCommand(gosdkcmd.ConfigCmd, AnalyzeCmd, ContentCmd, ConvertCmd, CropCmd, RunCmd, GenerateCmd)
+	RootCmd.AddCommand(gosdkcmd.ConfigCmd, AnalyzeCmd, ContentCmd, ConvertCmd, CropCmd, RunCmd, GenerateCmd, RewriteCmd)
 }

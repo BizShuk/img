@@ -61,3 +61,30 @@ func TestSendLLMTokenUsage(t *testing.T) {
 		t.Errorf("hits = %d, want 1", hits)
 	}
 }
+
+func TestLLMTokenMetricsIncludesRewrite(t *testing.T) {
+	report := GenerateReport{
+		Endpoint: "https://x/v1/images/generations",
+		Model:    "MiniMax-H3-Image",
+		Usage:    json.RawMessage(`{"output_tokens":4096}`),
+		Rewrite: &RewriteResult{
+			Model: "MiniMax-M2.7",
+			Usage: json.RawMessage(`{"prompt_tokens":40,"completion_tokens":80}`),
+		},
+	}
+	ms := LLMTokenMetrics(report, time.Unix(0, 0))
+	var sawRewriteInput, sawRewriteReq bool
+	for _, m := range ms {
+		if m.Tags["operation"] == LLM_OPERATION_REWRITE && m.Tags["model"] == "MiniMax-M2.7" {
+			if m.Name == LLM_METRIC_NAME && m.Tags["token_type"] == TOKEN_TYPE_INPUT && m.Value == int64(40) {
+				sawRewriteInput = true
+			}
+			if m.Name == LLM_METRIC_REQUESTS && m.Value == 1 {
+				sawRewriteReq = true
+			}
+		}
+	}
+	if !sawRewriteInput || !sawRewriteReq {
+		t.Errorf("missing rewrite metrics in %+v", ms)
+	}
+}

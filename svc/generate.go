@@ -51,6 +51,15 @@ type GenerateRequest struct {
 	DisablePromptEnhanced bool
 	Output                string
 	Overwrite             bool
+	Rewrite               bool
+	RewriteExplicit       bool
+	ChatBaseURL           string
+	ChatModel             string
+	ChatEffort            string
+	ChatTemperature       *float64
+	ChatMaxTokens         int
+	ChatTimeoutSeconds    int
+	ChatReasoningSplit    *bool
 
 	// HTTPClient 僅供測試注入；為 nil 時使用內建的 600s timeout client（不重試）。
 	HTTPClient *http.Client
@@ -76,6 +85,7 @@ type GenerateReport struct {
 	Model     string           `json:"model"`
 	RequestID string           `json:"request_id,omitempty"`
 	Usage     json.RawMessage  `json:"usage,omitempty"`
+	Rewrite   *RewriteResult   `json:"rewrite,omitempty"`
 	Images    []GeneratedImage `json:"images"`
 }
 
@@ -152,8 +162,12 @@ type minimaxStreamEvent struct {
 }
 
 func newMinimaxHTTPClient() *http.Client {
+	return newMinimaxHTTPClientWithTimeout(MINIMAX_HTTP_TIMEOUT)
+}
+
+func newMinimaxHTTPClientWithTimeout(timeout time.Duration) *http.Client {
 	return &http.Client{
-		Timeout: MINIMAX_HTTP_TIMEOUT,
+		Timeout: timeout,
 		Transport: &http.Transport{
 			MaxIdleConns:        10,
 			MaxIdleConnsPerHost: 4,
@@ -259,11 +273,25 @@ func (r *GenerateRequest) Validate() error {
 		return errors.New("--stream cannot be combined with --response-format b64_json")
 	}
 
+	if r.Rewrite && len(r.Attach) > 0 {
+		if r.RewriteExplicit {
+			return errors.New("--rewrite is only supported for text-to-image generation (without --attach)")
+		}
+		r.Rewrite = false
+	}
+
+	if r.Rewrite {
+		rw := r.rewriteRequest()
+		if err := rw.Validate(); err != nil {
+			return err
+		}
+	}
+
 	if r.DisablePromptEnhanced {
 		if len(r.Attach) > 0 {
 			return errors.New("--disable-prompt-enhanced is not supported with --attach")
 		}
-		if r.Size == "auto" && r.AspectRatio == "auto" {
+		if !r.Rewrite && r.Size == "auto" && r.AspectRatio == "auto" {
 			return errors.New("--disable-prompt-enhanced requires an explicit --size or --aspect-ratio")
 		}
 	}
@@ -326,6 +354,20 @@ func Generate(ctx context.Context, req GenerateRequest) (GenerateReport, []error
 		nowFn = time.Now
 	}
 
+	var rewriteRes *RewriteResult
+	if req.Rewrite {
+		rw, err := RewritePrompt(ctx, req.rewriteRequest())
+		if err != nil {
+			return GenerateReport{}, []error{err}
+		}
+		req.Prompt = rw.ExpandedCaption
+		if req.Size == "auto" && req.AspectRatio == "auto" {
+			req.AspectRatio = rw.AspectRatio
+		}
+		req.DisablePromptEnhanced = true
+		rewriteRes = &rw
+	}
+
 	endpointPath := "/v1/images/generations"
 	var attached []minimaxAttachImage
 	if len(req.Attach) > 0 {
@@ -371,6 +413,7 @@ func Generate(ctx context.Context, req GenerateRequest) (GenerateReport, []error
 		Model:     req.Model,
 		RequestID: apiResp.RequestID,
 		Usage:     apiResp.Usage,
+		Rewrite:   rewriteRes,
 		Images:    make([]GeneratedImage, 0, len(apiResp.Data)),
 	}
 
@@ -419,6 +462,57 @@ func Generate(ctx context.Context, req GenerateRequest) (GenerateReport, []error
 	}
 
 	return report, errs
+}
+
+func (r GenerateRequest) rewriteRequest() RewriteRequest {
+	chatBaseURL := strings.TrimSpace(r.ChatBaseURL)
+	if chatBaseURL == "" {
+		chatBaseURL = r.BaseURL
+	}
+	ratio := r.AspectRatio
+	if r.Size != "" && !strings.EqualFold(r.Size, "auto") {
+		if derived := aspectRatioFromSize(r.Size); derived != "" {
+			ratio = derived
+		}
+	}
+	return RewriteRequest{
+		APIKey:         r.APIKey,
+		BaseURL:        chatBaseURL,
+		Model:          r.ChatModel,
+		Effort:         r.ChatEffort,
+		Temperature:    r.ChatTemperature,
+		MaxTokens:      r.ChatMaxTokens,
+		TimeoutSeconds: r.ChatTimeoutSeconds,
+		ReasoningSplit: r.ChatReasoningSplit,
+		Prompt:         r.Prompt,
+		AspectRatio:    ratio,
+		HTTPClient:     r.HTTPClient,
+	}
+}
+
+func aspectRatioFromSize(size string) string {
+	parts := strings.Split(strings.ToLower(size), "x")
+	if len(parts) != 2 {
+		return ""
+	}
+	w, errW := strconv.Atoi(parts[0])
+	h, errH := strconv.Atoi(parts[1])
+	if errW != nil || errH != nil || w <= 0 || h <= 0 {
+		return ""
+	}
+	g := gcdInt(w, h)
+	rw, rh := w/g, h/g
+	if rw > 300 || rh > 300 || rw*3 < rh || rh*3 < rw {
+		return ""
+	}
+	return fmt.Sprintf("%d:%d", rw, rh)
+}
+
+func gcdInt(a, b int) int {
+	for b != 0 {
+		a, b = b, a%b
+	}
+	return a
 }
 
 func buildMinimaxPayload(req GenerateRequest, attached []minimaxAttachImage) minimaxImageRequest {

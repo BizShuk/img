@@ -174,6 +174,8 @@ img generate -p "Combine image 1 and image 2" --attach a.png --attach b.heic -o 
 | `--response-format` | `url` | `url` 或 `b64_json` |
 | `--stream` | `false` | 啟用 SSE 串流接收（不可與 `--response-format b64_json` 併用） |
 | `--disable-prompt-enhanced` | `false` | 停用提示詞強化（僅文字生圖可用，且需明確指定 `--size` 或 `--aspect-ratio`） |
+| `--rewrite` | `false` | 啟用 MiniMax Chat 擴寫純文字生圖提示詞（預設由 `minimax_rewrite` 控制，固定關閉後端重複強化並沿用 `1K` 預設面積） |
+| `--chat-model` / `--chat-effort` | `MiniMax-M2.7` / `medium` | 改寫模型與推理深度 (`low`/`medium`/`high`/`xhigh`/`max`)；另有 `--chat-base-url`、`--chat-temperature`、`--chat-max-tokens`、`--chat-timeout`、`--chat-reasoning-split` |
 | `-o, --output` | `""` | 單檔路徑（`n=1`）或輸出目錄（預設 `.`，自動命名 `gen-YYYYMMDD-HHMMSS.<ext>`） |
 | `--overwrite` | `false` | 允許覆寫既有輸出檔 |
 | `--base-url` | `https://api.minimax.io` | MiniMax API base URL（可由 `minimax_image_base_url` 覆寫） |
@@ -190,6 +192,16 @@ img generate -p "Combine image 1 and image 2" --attach a.png --attach b.heic -o 
 
 - 需要更小的圖（如 512px）：先以 `1K` 生成，再 `img convert -w 512` 縮小；明確 `--size` 面積下限為 `655360` px（約 `810x810`）。
 - 每次成功生圖會推送 `llm_tokens`（`service=img`, `provider=minimax`, `operation=generate|edit`, `token_type=input|output|cache_read`）到 settings `metric_url`；設為 `""` 停用，推送失敗只記 warn 不影響生圖。
+
+### `img rewrite` — MiniMax Chat 提示詞擴寫
+
+```bash
+img rewrite --type minimax-h3-t2i-prompt -p "<text>" [--aspect-ratio auto|16:9] [--json]
+img rewrite "<text>"   # 未給 --type 時在終端機互動選擇
+```
+
+- `--type` / `-t`: 改寫方式類型（目前支援 `minimax-h3-t2i-prompt`）；省略時在終端機顯示選單詢問。
+- 共用 `--chat-base-url`、`--chat-model`、`--chat-effort`、`--chat-temperature`、`--chat-max-tokens`、`--chat-timeout`、`--chat-reasoning-split` 與 `MINIMAX_API_KEY`。
 
 ## Guardrails
 
