@@ -42,7 +42,7 @@ func DetectFormat(data []byte) (Format, error) {
 	return "", fmt.Errorf("decode failed: %w", err)
 }
 
-// Decode 解出影像本體（支援 jpeg/png/webp/gif/tiff/heic/avif）。
+// Decode 解出影像本體（支援 jpeg/png/webp/gif/tiff/heic/avif/svg）。
 func Decode(data []byte) (image.Image, Format, error) {
 	img, name, err := image.Decode(bytes.NewReader(data))
 	if err == nil {

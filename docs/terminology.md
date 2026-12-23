@@ -7,9 +7,9 @@
 
 | 詞 | 定義 |
 | :--- | :--- |
-| `Format` | 本工具認得的七種影像格式：`jpeg`、`png`、`webp`、`gif`、`tiff`、`heic`、`avif` |
+| `Format` | 本工具認得的影像格式：`jpeg`、`png`、`webp`、`gif`、`tiff`、`heic`、`avif`、`svg` |
 | `encodable` | 能作為 `convert -f` 或 `rule.to_type` 輸出的格式：`jpeg`、`png`、`webp`、`heic`、`avif`、`tiff` |
-| `decodable` | 能讀進來的格式：全部七種格式（含 `gif`） |
+| `decodable` | 能讀進來的格式：上列全部（`gif` 與 `svg` 只當來源） |
 | `ftyp` | ISO BMFF（HEIC / AVIF）的第一個 box，帶 major brand 與相容品牌清單，用來區分 `heic` 與 `avif` |
 | `mismatch` | 副檔名指涉的格式與實際內容判定的格式不一致 |
 | `container` | 包住壓縮影像資料的檔案結構。PNG 是 chunk 串列，WebP 是 RIFF，JPEG 是 marker 串列，HEIC/AVIF 是 ISO BMFF |

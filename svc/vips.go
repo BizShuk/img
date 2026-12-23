@@ -91,6 +91,8 @@ func formatFromVipsImage(img *vips.Image, data []byte) Format {
 		return FORMAT_TIFF
 	case vips.ImageTypeAvif:
 		return FORMAT_AVIF
+	case vips.ImageTypeSvg:
+		return FORMAT_SVG
 	case vips.ImageTypeHeif:
 		if f := SniffUndecodable(data); f != "" {
 			return f

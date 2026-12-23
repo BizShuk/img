@@ -37,7 +37,7 @@ var ConvertCmd = &cobra.Command{
 	Use:   "convert <path>... -f <format>",
 	Short: "Convert images between webp, jpg, png, heic, avif and tiff, optionally resizing",
 	Long: `在 webp / jpg / png / heic / avif / tiff 之間轉換影像，並可同時調整尺寸。
-來源支援 jpg / png / webp / gif / tiff / heic / avif。
+來源支援 jpg / png / webp / gif / tiff / heic / avif / svg。svg 會先光柵化，不能當 -f 的目標。
 
 輸入接受多個檔案路徑，也接受目錄（只掃該層，不遞迴）。
 -o 指向目錄時逐檔輸出並沿用原檔名；指向檔名時只允許單一輸入；

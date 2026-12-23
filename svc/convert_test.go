@@ -214,6 +214,55 @@ func TestConvertOutputTargetResolution(t *testing.T) {
 	})
 }
 
+// SVG 是向量來源，光柵化後至少要能寫成 PNG，尺寸與實心色要對得上。
+func TestConvertRasterizesSVGToPNG(t *testing.T) {
+	const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+  <rect width="40" height="20" fill="#ff0000"/>
+</svg>`
+
+	dir := t.TempDir()
+	src := filepath.Join(dir, "icon.svg")
+	if err := os.WriteFile(src, []byte(svg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, target := range EncodableFormats {
+		t.Run(string(target), func(t *testing.T) {
+			dest := filepath.Join(dir, "icon"+target.Ext())
+			res, err := ConvertFile(src, dest, defaultRequest(target))
+			if err != nil {
+				t.Fatalf("ConvertFile: %v", err)
+			}
+			if res.SourceFormat != FORMAT_SVG {
+				t.Errorf("source format = %q, want svg", res.SourceFormat)
+			}
+			if res.Width != 40 || res.Height != 20 {
+				t.Errorf("size = %dx%d, want 40x20", res.Width, res.Height)
+			}
+
+			data, err := os.ReadFile(dest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			img, got, err := Decode(data)
+			if err != nil {
+				t.Fatalf("Decode %s: %v", target, err)
+			}
+			if got != target {
+				t.Errorf("written format = %q, want %q", got, target)
+			}
+			if target != FORMAT_PNG {
+				return
+			}
+			px := atNRGBA(t, img, 20, 10)
+			if px.R < 250 || px.G > 5 || px.B > 5 || px.A != 255 {
+				t.Errorf("pixel at center = %+v, want opaque red", px)
+			}
+		})
+	}
+}
+
 // gif 與 tiff 讀得進來但寫不出去，因此它們只能出現在轉換的來源端。
 func TestConvertAcceptsGIFAndTIFFAsSources(t *testing.T) {
 	cases := []struct {

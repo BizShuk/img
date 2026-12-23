@@ -17,6 +17,8 @@ func TestParseFormatAcceptsAliasesAndRejectsOthers(t *testing.T) {
 		{"tif", FORMAT_TIFF, false},
 		{"heif", FORMAT_HEIC, false},
 		{"avif", FORMAT_AVIF, false},
+		{"svg", FORMAT_SVG, false},
+		{".SVG", FORMAT_SVG, false},
 		{"bmp", "", true},
 		{"", "", true},
 	}
@@ -40,7 +42,7 @@ func TestParseTargetFormatOnlyAcceptsEncodable(t *testing.T) {
 			t.Errorf("ParseTargetFormat(%q) unexpected error: %v", in, err)
 		}
 	}
-	for _, in := range []string{"gif", "bmp"} {
+	for _, in := range []string{"gif", "svg", "bmp"} {
 		if _, err := ParseTargetFormat(in); err == nil {
 			t.Errorf("ParseTargetFormat(%q) should fail", in)
 		}
@@ -59,6 +61,7 @@ func TestFormatCapabilities(t *testing.T) {
 		{FORMAT_TIFF, true, true},
 		{FORMAT_HEIC, true, true},
 		{FORMAT_AVIF, true, true},
+		{FORMAT_SVG, false, true},
 	}
 	for _, tc := range cases {
 		if got := tc.f.Encodable(); got != tc.encodable {

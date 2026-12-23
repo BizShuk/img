@@ -34,6 +34,7 @@ command -v img || (cd ~/projects/tools/img && npm run install)
 | `png` | ✅ | ✅ | — | ✅ | ✅ | 無硬上限 (實務受記憶體限制) |
 | `tiff` / `tif` | ✅ | ✅ | — | ✅ | ✅ | 無硬上限 |
 | `gif` | ✅ | ❌ (僅作來源) | ✅ (轉 webp 可保留) | ✅ | — | — |
+| `svg` | ✅ | ❌ (僅作來源) | — | ✅ | — | 依 SVG `width` / `height` 光柵化 |
 
 - 格式一律由**實際檔頭內容**判定，`ExtFormat` 與實際內容不符時 `analyze` 會標示 `mismatch: true`。
 - `gif` 與多頁 `webp` 轉成 `webp` 時會保留全部畫格；轉成其他格式（或加 `--first-frame`）只保留第一格並發警告。

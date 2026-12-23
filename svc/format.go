@@ -18,6 +18,7 @@ const (
 	FORMAT_TIFF Format = "tiff"
 	FORMAT_HEIC Format = "heic"
 	FORMAT_AVIF Format = "avif"
+	FORMAT_SVG  Format = "svg"
 )
 
 // FormatMaxDim 記錄各輸出格式的最大單邊像素上限 (0 表示無容器硬上限)。
@@ -36,7 +37,7 @@ var EncodableFormats = []Format{
 	FORMAT_TIFF,
 }
 
-// DecodableFormats 是能讀進來的格式，涵蓋全部七種影像容器。
+// DecodableFormats 是能讀進來的格式。svg 只當來源，光柵化後再編碼。
 var DecodableFormats = []Format{
 	FORMAT_JPEG,
 	FORMAT_PNG,
@@ -45,6 +46,7 @@ var DecodableFormats = []Format{
 	FORMAT_TIFF,
 	FORMAT_HEIC,
 	FORMAT_AVIF,
+	FORMAT_SVG,
 }
 
 // formatNames 是使用者輸入與格式的對應。副檔名與格式名共用同一張表。
@@ -59,6 +61,7 @@ var formatNames = map[string]Format{
 	"heic": FORMAT_HEIC,
 	"heif": FORMAT_HEIC,
 	"avif": FORMAT_AVIF,
+	"svg":  FORMAT_SVG,
 }
 
 // ParseFormat 把格式名或副檔名正規化成 Format。
@@ -92,7 +95,7 @@ func (f Format) Encodable() bool {
 // Decodable 回報這個格式能不能讀進來。
 func (f Format) Decodable() bool {
 	switch f {
-	case FORMAT_JPEG, FORMAT_PNG, FORMAT_WEBP, FORMAT_GIF, FORMAT_TIFF, FORMAT_HEIC, FORMAT_AVIF:
+	case FORMAT_JPEG, FORMAT_PNG, FORMAT_WEBP, FORMAT_GIF, FORMAT_TIFF, FORMAT_HEIC, FORMAT_AVIF, FORMAT_SVG:
 		return true
 	default:
 		return false
@@ -148,6 +151,8 @@ func (f Format) MIME() string {
 		return "image/heic"
 	case FORMAT_AVIF:
 		return "image/avif"
+	case FORMAT_SVG:
+		return "image/svg+xml"
 	default:
 		return "application/octet-stream"
 	}

@@ -32,7 +32,7 @@ var CropCmd = &cobra.Command{
 	Use:   "crop <path>... -w <width> -H <height>",
 	Short: "Crop a rectangular region from images, optionally converting format",
 	Long: `依指定的座標 (--x, --y) 與尺寸 (-w, -H) 裁切影像矩形區域。
-來源支援 jpg / png / webp / gif / tiff / heic / avif。
+來源支援 jpg / png / webp / gif / tiff / heic / avif / svg。svg 沒有可沿用的點陣格式，裁切時要指定 -f。
 
 未指定 -f 時沿用各來源格式（或依單一輸出檔 -o 的副檔名推斷）；
 未給 -o 時輸出到原檔旁邊。預設不覆寫既有檔案且保留原檔。`,

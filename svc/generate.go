@@ -564,7 +564,7 @@ func prepareAttachImages(paths []string) ([]minimaxAttachImage, error) {
 		encodedBytes := data
 		mimeFmt := srcFmt
 		if srcFmt != FORMAT_JPEG && srcFmt != FORMAT_PNG && srcFmt != FORMAT_WEBP {
-			// MiniMax 編輯端點接受常見網頁影像格式；將 HEIC/AVIF/TIFF/GIF 轉成 PNG。
+			// MiniMax 編輯端點接受常見網頁影像格式；將 HEIC/AVIF/TIFF/GIF/SVG 轉成 PNG。
 			meta := parseHeader(srcFmt, data)
 			converted, _, _, _, _, cerr := vipsConvertWithLibvips(data, srcFmt, meta, ConvertRequest{
 				Target:     FORMAT_PNG,

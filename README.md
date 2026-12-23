@@ -1,6 +1,6 @@
 # img — 圖片格式轉換、規則批次處理與檢視 CLI
 
-`img` 基於 `libvips` (`cshum/vipsgen`)，在 `heic` / `avif` / `webp` / `jpg` / `png` / `tiff` 之間轉換影像並調整尺寸，支援透過 `settings.json` 的 `rules[]` 進行資料夾與格式/大小篩選的自動化批次轉檔（含每日輪替 30 天的轉換紀錄），也可檢視影像檔頭，或解碼像素回報亮度與主色。
+`img` 基於 `libvips` (`cshum/vipsgen`)，在 `heic` / `avif` / `webp` / `jpg` / `png` / `tiff` 之間轉換影像並調整尺寸，也可把 `svg` 光柵化後轉出，支援透過 `settings.json` 的 `rules[]` 進行資料夾與格式/大小篩選的自動化批次轉檔（含每日輪替 30 天的轉換紀錄），也可檢視影像檔頭，或解碼像素回報亮度與主色。
 
 ## 為什麼存在 (Why)
 
@@ -17,6 +17,7 @@
 | `avif` | ✅ | ✅ | 透過 libvips / libheif 解碼與 AV1 編碼 |
 | `tiff` / `tif` | ✅ | ✅ | 支援 Deflate / lossless 編碼 |
 | `gif` | ✅ | — | 含動畫；轉成 `webp` 時整段動畫都會保留 |
+| `svg` | ✅ | — | 向量圖，經 librsvg 依 `width` / `height` 光柵化後轉出；不能當輸出格式 |
 
 ## 七個子命令 (Commands)
 
