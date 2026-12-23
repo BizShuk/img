@@ -39,6 +39,17 @@
 | `allow_upscale` | 把小於目標的來源放大。預設為 `false`，需明確啟用 |
 | `flatten` | 把帶 alpha 的影像疊到不透明白底上。轉 JPEG 時必做 |
 
+## 拼貼 (Collage)
+
+| 詞 | 定義 |
+| :--- | :--- |
+| `collage` | 把多張影像依順序排成一張圖 |
+| `arrangement` | 格子的欄與列: `grid` (接近正方形), `horizontal` (一列), `vertical` (一行), 或 `CxR` (欄 x 列) |
+| `ratio` | 畫布長寬比 `W:H`, 例如 `16:9` |
+| `cell` | 單張來源在格子裡的放法: `cover` 填滿並置中裁切, `fit` 整張放進格子並留白 |
+| `gap` | 格子之間的像素間距 |
+| `margin` | 格子外側到畫布邊緣的像素 |
+
 ## 規則與日誌 (Rules and Audit Logs)
 
 | 詞 | 定義 |

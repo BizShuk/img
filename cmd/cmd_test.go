@@ -44,7 +44,7 @@ func runWithInput(t *testing.T, sub *cobra.Command, input string, args ...string
 
 func runWithIO(t *testing.T, sub *cobra.Command, in *strings.Reader, args ...string) (string, string, error) {
 	t.Helper()
-	for _, c := range []*cobra.Command{AnalyzeCmd, ContentCmd, ConvertCmd, CropCmd, RunCmd, GenerateCmd, RewriteCmd} {
+	for _, c := range []*cobra.Command{AnalyzeCmd, ContentCmd, ConvertCmd, CropCmd, CollageCmd, RunCmd, GenerateCmd, RewriteCmd} {
 		c.Flags().VisitAll(func(f *pflag.Flag) {
 			if sv, ok := f.Value.(pflag.SliceValue); ok {
 				_ = sv.Replace(nil)
@@ -418,6 +418,29 @@ func TestCropWritesRegionAndJSON(t *testing.T) {
 	}
 	if results[0].Width != 32 || results[0].Height != 24 || results[0].Format != svc.FORMAT_WEBP {
 		t.Errorf("unexpected crop result: %+v", results[0])
+	}
+}
+
+func TestCollageWritesGridJSON(t *testing.T) {
+	dir := t.TempDir()
+	a := seedPNG(t, dir, "a.png", 16, 16)
+	b := seedPNG(t, dir, "b.png", 16, 16)
+	dest := filepath.Join(dir, "out.png")
+
+	if _, err := run(t, CollageCmd, a); err == nil {
+		t.Fatal("collage should reject a single image")
+	}
+
+	out, err := run(t, CollageCmd, a, b, "--arrangement", "horizontal", "-w", "32", "-H", "16", "-o", dest, "--json")
+	if err != nil {
+		t.Fatalf("collage: %v", err)
+	}
+	var res svc.CollageResult
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("invalid json: %v\n%s", err, out)
+	}
+	if res.Width != 32 || res.Height != 16 || res.Columns != 2 || res.Rows != 1 || res.Format != svc.FORMAT_PNG {
+		t.Fatalf("unexpected collage result: %+v", res)
 	}
 }
 

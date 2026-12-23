@@ -1,6 +1,6 @@
 ---
 name: img
-description: Use when creating, generating, drawing or editing any raster image (photo, illustration, poster, cover, icon) — the default image generator, saving to the current folder, unless the user explicitly names another tool or model. Also use when converting images between heic, webp, jpg, png, avif and tiff, configuring folder/pattern batch conversion rules (`img run`), resizing or shrinking images for 4K/HiDPI displays, checking 30-day conversion logs, or inspecting image metadata and dimensions with `img`. Triggers on "convert this to webp", "convert heic", "shrink these images", "what size is this image", "strip GPS from these photos", "img run", "img generate", "generate image with minimax", "create an image", "generate a picture", "draw me", "make a poster", "把圖轉成 webp", "HEIC 轉檔", "批次縮圖", "這張圖多大", "清掉照片的定位資訊", "用 minimax 生圖", "生圖", "產生圖片", "畫一張圖", "做一張海報".
+description: Use when creating, generating, drawing or editing any raster image (photo, illustration, poster, cover, icon) — the default image generator, saving to the current folder, unless the user explicitly names another tool or model. Also use when converting images between heic, webp, jpg, png, avif and tiff, arranging several images into one collage (`img collage`), configuring folder/pattern batch conversion rules (`img run`), resizing or shrinking images for 4K/HiDPI displays, checking 30-day conversion logs, or inspecting image metadata and dimensions with `img`. Triggers on "convert this to webp", "convert heic", "shrink these images", "what size is this image", "strip GPS from these photos", "img collage", "make a collage", "拼貼", "多張圖合成一張", "img run", "img generate", "generate image with minimax", "create an image", "generate a picture", "draw me", "make a poster", "把圖轉成 webp", "HEIC 轉檔", "批次縮圖", "這張圖多大", "清掉照片的定位資訊", "用 minimax 生圖", "生圖", "產生圖片", "畫一張圖", "做一張海報".
 metadata:
     source: https://github.com/BizShuk/img
 ---
@@ -9,8 +9,8 @@ metadata:
 
 ## Overview
 
-`img` 是單一執行檔的圖片工具（基於 `libvips` / `cshum/vipsgen`），提供五個子命令：
-`analyze` 讀取檔頭回報影像屬性，`content` 解碼像素回報平均亮度與主色，`convert` 進行單次或目錄轉檔與縮放，`run` 依 `~/.config/img/settings.json` 中的 `rules[]` 執行批次轉檔並寫入每日輪替的轉檔路徑紀錄（最多保留 30 天），`generate` 透過 MiniMax Image API 進行文字生圖與多圖參考編輯。
+`img` 是單一執行檔的圖片工具（基於 `libvips` / `cshum/vipsgen`），提供 `analyze`、`content`、`convert`、`crop`、`collage`、`run`、`generate`、`rewrite`。
+`analyze` 讀取檔頭，`content` 回報亮度與主色，`convert` 轉檔與縮放，`crop` 裁切矩形，`collage` 把多張圖排成一張，`run` 依 `rules[]` 批次轉檔，`generate` / `rewrite` 走 MiniMax。
 
 ## Precondition
 
@@ -133,6 +133,15 @@ img convert <path>... -f <webp|jpg|png|heic|avif|tiff> [flags]
 - `-o, --output`: 輸出目錄或單檔路徑（未給則輸出到原檔旁）。
 - `--delete-original`: 轉檔成功後刪除原檔（預設保留原檔）。
 - `--overwrite`: 允許覆寫既有輸出檔（預設拒絕）。
+
+### `img collage`
+
+```bash
+img collage a.jpg b.jpg c.jpg -o board.webp --arrangement grid --ratio 16:9 -w 1920
+img collage a.png b.png -o row.png --arrangement horizontal --gap 8 --cell fit
+```
+
+至少 2 張, 最多 64 張, 順序由左至右再由上至下. `--arrangement`: `grid` (預設), `horizontal`, `vertical`, 或 `CxR` (欄 x 列, 例如 `3x2`). `--ratio` 為畫布 `W:H`. 未給尺寸時長邊 `1920` 且每格正方形. `--cell cover` (預設) 填滿並置中裁切, `fit` 整張放入並留白. `--gap` / `--margin` / 空格使用 `--background` (預設 `#ffffff`, 必須不透明). `-o` 必須是單檔. 動畫只取第一格. 來源檔保留.
 
 ### `img run` — 依規則批次轉換與紀錄
 

@@ -8,8 +8,9 @@
 img/
 ├── main.go                              # config.Default() -> defer svc.ShutdownVips() -> cmd.Execute()
 ├── cmd/                                 # cobra 命令層：旗標解析、設定讀取、輸出排版
-│   ├── root.go                          # RootCmd，掛載 gosdk ConfigCmd、AnalyzeCmd、ContentCmd、ConvertCmd、CropCmd、RunCmd、GenerateCmd、RewriteCmd
+│   ├── root.go                          # RootCmd，掛載 ConfigCmd、AnalyzeCmd、ContentCmd、ConvertCmd、CropCmd、CollageCmd、RunCmd、GenerateCmd、RewriteCmd
 │   ├── analyze.go                       # analyze 子命令（只讀檔頭）
+│   ├── collage.go                       # collage 子命令（多圖排成一張）
 │   ├── content.go                       # content 子命令（解碼像素：亮度與主色）
 │   ├── convert.go                       # convert 子命令
 │   ├── generate.go                      # generate 子命令（MiniMax 影像生成與編輯）
@@ -30,6 +31,7 @@ img/
 │   ├── exif.go / exifembed.go / exifcompact.go # TIFF IFD 就地校正、JPEG APP1 精簡與容器嵌入
 │   ├── resize.go                        # ResizeSpec 幾何比例計算與驗證
 │   ├── analyze.go                       # Inspect 與 InspectAll（檔頭）
+│   ├── collage.go                       # Collage（多圖排成一張）
 │   ├── content.go                       # Content 與 ContentAll（解碼後的亮度與主色）
 │   ├── convert.go                       # Convert / ConvertFile、原子寫入、輸入展開
 │   ├── generate.go                      # Generate（MiniMax Image API 生成與編輯）

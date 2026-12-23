@@ -19,7 +19,7 @@
 | `gif` | ✅ | — | 含動畫；轉成 `webp` 時整段動畫都會保留 |
 | `svg` | ✅ | — | 向量圖，經 librsvg 依 `width` / `height` 光柵化後轉出；不能當輸出格式 |
 
-## 七個子命令 (Commands)
+## 八個子命令 (Commands)
 
 ### `img analyze` — 檢視影像屬性
 
@@ -59,6 +59,16 @@ img crop photo.png -w 256 -H 256 --overwrite
 ```
 
 依 `--x`、`--y`（預設 `0`）與 `-w` / `--width`、`-H` / `--height`（必填）裁切指定矩形區域，並支援 `-f`、`-o`、`-q`、`--lossless`、`--no-auto-rotate`、`--strip-exif`、`--first-frame`、`--overwrite`、`--delete-original` 與 `--json`。未指定 `-f` 時沿用來源格式（或依單一輸出檔 `-o` 副檔名推斷）。
+
+### `img collage` — 多張圖排成一張
+
+```bash
+img collage a.jpg b.jpg c.jpg -o board.webp --arrangement grid --ratio 16:9 -w 1920
+img collage a.png b.png -o row.png --arrangement horizontal -w 1600 -H 800 --gap 12
+img collage ./*.jpg -o page.jpg --arrangement 3x2 --cell fit --background '#111111'
+```
+
+至少兩張來源, 順序由左至右再由上至下. `--arrangement` 為 `grid` (預設), `horizontal`, `vertical`, 或 `CxR` (欄 x 列). `--ratio` 是畫布 `W:H`. 只給一邊時用比例補另一邊; 尺寸與比例都沒給時, 長邊為 `1920` 且每格是正方形. `--cell cover` (預設) 填滿格子並置中裁切, `fit` 整張放進格子. `--gap` 與 `--margin` 用 `--background` (預設 `#ffffff`, 必須不透明). 空格也用背景色. `-o` 必須是單檔; 未給 `-f` 時依副檔名決定格式. 動畫只取第一格. 來源檔一律保留.
 
 ### `img run` — 規則驅動批次轉檔
 
