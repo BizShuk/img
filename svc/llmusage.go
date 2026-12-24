@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bizshuk/gosdk/metric"
+	"github.com/bizshuk/gosdk/v2/metric"
 )
 
 // LLM token 用量 metric 依工作區 metric 命名標準 (llm_tokens, 四類互斥 token_type)。

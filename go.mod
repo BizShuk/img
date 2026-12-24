@@ -3,7 +3,7 @@ module github.com/bizshuk/img
 go 1.26.0
 
 require (
-	github.com/bizshuk/gosdk v1.8.5
+	github.com/bizshuk/gosdk/v2 v2.0.26
 	github.com/cshum/vipsgen/v2 v2.1.3
 	github.com/spf13/cobra v1.9.1
 	github.com/spf13/pflag v1.0.10

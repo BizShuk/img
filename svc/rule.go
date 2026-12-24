@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	sdkconfig "github.com/bizshuk/gosdk/config"
+	sdkconfig "github.com/bizshuk/gosdk/v2/config"
 	"github.com/bizshuk/img/model"
 )
 
