@@ -21,7 +21,7 @@ img/
 │   ├── config.go                        # gosdk config.Default、LogsDir()、slog 初始化
 │   └── example/                         # settings.example.json 與 .env.example（`config default` 的 seed）
 ├── model/
-│   └── rule.go                          # Rule / ResizeRule / FormatRule 設定模型與驗證
+│   └── rule.go                          # Rule / ResizeRule / FormatRule 設定模型
 ├── svc/                                 # 領域邏輯，不 import cobra 或 viper
 │   ├── format.go                        # Format 列舉、能力判定、容器尺寸上限、ftyp 嗅探
 │   ├── vips.go                          # cshum/vipsgen 封裝（inspect / resize / encode / decode）
@@ -36,6 +36,7 @@ img/
 │   ├── convert.go                       # Convert / ConvertFile、原子寫入、輸入展開
 │   ├── generate.go                      # Generate（MiniMax Image API 生成與編輯）
 │   ├── rewrite.go                       # RewritePrompt（MiniMax Chat 提示詞擴寫）
+│   ├── rule.go                          # ResolveRule：設定檔規則的驗證與轉換
 │   ├── runner.go                        # 規則掃描、篩選、retain_original / archive_dir 處置
 │   └── auditlog.go                      # 每日 convert-YYYY-MM-DD.jsonl 寫入與 30 天輪替清理
 ├── skills/img/SKILL.md                  # AI agent 使用與顯示器最佳化參考

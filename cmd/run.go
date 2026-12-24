@@ -98,7 +98,7 @@ func loadEnabledRules(filterName string) ([]svc.RuleSpec, error) {
 		if !r.IsEnabled() && filterName == "" {
 			continue
 		}
-		spec, err := r.ResolveAndConvert(defaults)
+		spec, err := svc.ResolveRule(r, defaults)
 		if err != nil {
 			return nil, err
 		}

@@ -1,28 +1,28 @@
-package model
+package svc
 
 import (
 	"path/filepath"
 	"testing"
 
-	"github.com/bizshuk/img/svc"
+	"github.com/bizshuk/img/model"
 )
 
 func boolPtr(b bool) *bool { return &b }
 
-func TestRuleResolveAndConvertDefaults(t *testing.T) {
-	r := Rule{
+func TestResolveRuleDefaults(t *testing.T) {
+	r := model.Rule{
 		Name:      "heic-4k",
 		SourceDir: "~/Pictures",
 		FromTypes: []string{"heic", "jpg"},
 		ToType:    "webp",
-		Resize: ResizeRule{
+		Resize: model.ResizeRule{
 			Width: 3840,
 		},
 	}
 
-	spec, err := r.ResolveAndConvert(Defaults{Quality: 82, WebpMethod: 4, ResizeMode: "fit"})
+	spec, err := ResolveRule(r, model.Defaults{Quality: 82, WebpMethod: 4, ResizeMode: "fit"})
 	if err != nil {
-		t.Fatalf("ResolveAndConvert: %v", err)
+		t.Fatalf("ResolveRule: %v", err)
 	}
 
 	if spec.Pattern != "*" {
@@ -37,26 +37,26 @@ func TestRuleResolveAndConvertDefaults(t *testing.T) {
 	if spec.Request.Encode.Quality != 82 || spec.Request.Encode.Method != 4 {
 		t.Errorf("encode defaults = %+v", spec.Request.Encode)
 	}
-	if spec.Request.Target != svc.FORMAT_WEBP {
+	if spec.Request.Target != FORMAT_WEBP {
 		t.Errorf("target = %q, want webp", spec.Request.Target)
 	}
 }
 
 func TestRuleValidationRejectsInvalidConfigs(t *testing.T) {
-	defaults := Defaults{Quality: 82, WebpMethod: 4, ResizeMode: "fit"}
+	defaults := model.Defaults{Quality: 82, WebpMethod: 4, ResizeMode: "fit"}
 	dir := t.TempDir()
 
 	cases := []struct {
 		name string
-		rule Rule
+		rule model.Rule
 	}{
-		{"missing name", Rule{SourceDir: dir, ToType: "webp"}},
-		{"missing source_dir", Rule{Name: "r", ToType: "webp"}},
-		{"unsupported target gif", Rule{Name: "r", SourceDir: dir, ToType: "gif"}},
-		{"negative min_bytes", Rule{Name: "r", SourceDir: dir, ToType: "webp", MinBytes: -1}},
-		{"lossless jpeg", Rule{Name: "r", SourceDir: dir, ToType: "jpg", FormatOptions: FormatRule{Lossless: true}}},
-		{"webp effort > 6", Rule{Name: "r", SourceDir: dir, ToType: "webp", FormatOptions: FormatRule{Effort: 8}}},
-		{"recursive archive inside source", Rule{
+		{"missing name", model.Rule{SourceDir: dir, ToType: "webp"}},
+		{"missing source_dir", model.Rule{Name: "r", ToType: "webp"}},
+		{"unsupported target gif", model.Rule{Name: "r", SourceDir: dir, ToType: "gif"}},
+		{"negative min_bytes", model.Rule{Name: "r", SourceDir: dir, ToType: "webp", MinBytes: -1}},
+		{"lossless jpeg", model.Rule{Name: "r", SourceDir: dir, ToType: "jpg", FormatOptions: model.FormatRule{Lossless: true}}},
+		{"webp effort > 6", model.Rule{Name: "r", SourceDir: dir, ToType: "webp", FormatOptions: model.FormatRule{Effort: 8}}},
+		{"recursive archive inside source", model.Rule{
 			Name: "r", SourceDir: dir, Recursive: true, ToType: "webp",
 			ArchiveDir: filepath.Join(dir, "archive"), RetainOriginal: boolPtr(false),
 		}},
@@ -64,7 +64,7 @@ func TestRuleValidationRejectsInvalidConfigs(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := tc.rule.ResolveAndConvert(defaults); err == nil {
+			if _, err := ResolveRule(tc.rule, defaults); err == nil {
 				t.Errorf("expected error for %s", tc.name)
 			}
 		})
