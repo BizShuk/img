@@ -1,11 +1,14 @@
 {
-  "quality": 82,
-  "webp_method": 4,
-  "resize_mode": "fit",
+  "metric_url": "https://victoriametrics.local:8428/api/v1/write",
+  "log_level": "info",
+  "log_format": "text",
+  "log_retention_days": 30,
+
   "minimax_image_base_url": "https://api.minimax.io",
   "minimax_image_model": "MiniMax-H3-Image",
   "minimax_image_area": "1K",
   "minimax_rewrite": false,
+
   "minimax_chat_base_url": "https://api.minimax.io",
   "minimax_chat_model": "MiniMax-M2.7",
   "minimax_chat_effort": "medium",
@@ -13,10 +16,10 @@
   "minimax_chat_max_tokens": 4096,
   "minimax_chat_timeout_seconds": 180,
   "minimax_chat_reasoning_split": true,
-  "metric_url": "https://victoriametrics.local:8428/api/v1/write",
-  "log_level": "info",
-  "log_format": "text",
-  "log_retention_days": 30,
+
+  "quality": 82,
+  "webp_method": 4,
+  "resize_mode": "fit",
   "rules": [
     {
       "name": "heic-4k-webp",
